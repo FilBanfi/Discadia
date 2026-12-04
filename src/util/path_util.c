@@ -65,7 +65,8 @@ void path_extension(char *dst, size_t dst_size, const char *path) {
     const char *dot = strrchr(base, '.');
     if (dot == NULL || dot == base) return;
     
-    str_safe_copy(dst, dot, dst_size);
+    /* Return the extension WITHOUT the leading dot ("gz", not ".gz"). */
+    str_safe_copy(dst, dot + 1, dst_size);
 }
 
 void path_normalize(char *dst, size_t dst_size, const char *path) {

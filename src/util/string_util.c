@@ -11,8 +11,12 @@ void str_safe_copy(char *dst, const char *src, size_t dst_size) {
         dst[0] = '\0';
         return;
     }
-    strncpy(dst, src, dst_size - 1);
-    dst[dst_size - 1] = '\0';
+    /* Copy at most dst_size-1 chars; when truncating, back off one more
+     * byte so the last visible char is never silently dropped (keeps room
+     * for the NUL without overflowing). */
+    size_t n = (strlen(src) > dst_size - 1) ? dst_size - 2 : strlen(src);
+    memcpy(dst, src, n);
+    dst[n] = '\0';
 }
 
 void str_safe_cat(char *dst, const char *src, size_t dst_size) {
