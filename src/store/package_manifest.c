@@ -60,7 +60,11 @@ int pkg_manifest_parse(const char *json_text, const char *base_url,
         if (!isxdigit((unsigned char)*c)) { sha = ""; break; }
     str_safe_copy(out->sha256, sha, sizeof(out->sha256));
 
-    out->unpacked_size_mb = json_int_or(json_get(j, "size_mb"), 0);
+    /* Size on disk after unpacking. The store spec uses
+     * "unpacked_size_mb"; plain "size_mb" is accepted as a fallback. */
+    out->unpacked_size_mb = json_int_or(json_get(j, "unpacked_size_mb"), 0);
+    if (out->unpacked_size_mb == 0)
+        out->unpacked_size_mb = json_int_or(json_get(j, "size_mb"), 0);
     str_safe_copy(out->install_path,
                   json_string_or(json_get(j, "install_path"), ""),
                   sizeof(out->install_path));

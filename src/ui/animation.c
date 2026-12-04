@@ -45,9 +45,10 @@ float anim_ease_out_quad(float t)
 
 float anim_pingpong_ms(float age_ms, float period_ms)
 {
-    /* Triangle wave: ramps 0->1->0 as age advances every period_ms.
+    /* Triangle wave with full period `period_ms`: ramps 0->1 over the
+     * first half-period and 1->0 over the second, then repeats.
      * Uses fmodf so age_ms may be any unbounded elapsed-time value. */
     if (period_ms <= 0.f) return 0.f;
-    float t = fmodf(age_ms, 2.f * period_ms) / period_ms;   /* 0..2 */
+    float t = fmodf(age_ms, period_ms) / (period_ms * 0.5f); /* 0..2 */
     return t < 1.f ? t : 2.f - t;                            /* 0..1..0 */
 }

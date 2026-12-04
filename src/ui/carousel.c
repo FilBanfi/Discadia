@@ -126,7 +126,9 @@ void carousel_draw(app *a, float dt_ms)
 
         if (x + size / 2 < -size || x - size / 2 > L->sw + size) continue;
 
-        char thumb[768];
+        /* metadata_dir and thumbnail are each up to 511 chars + '/', so the
+         * joined path needs 1024 bytes to silence -Wformat-truncation. */
+        char thumb[1024];
         thumb[0] = '\0';
         if (it->thumbnail[0])
         {
