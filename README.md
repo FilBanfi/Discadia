@@ -455,6 +455,7 @@ mv ~/.config/discadia/config.json.bak ~/.config/discadia/config.json  # ripristi
 
 | Sintomo | Causa probabile | Rimedio |
 |---|---|---|
+| `XDG_RUNTIME_DIR is invalid or not set` (avvio da console/SSH) | variabile XDG assente nell'ambiente | `export XDG_RUNTIME_DIR=/tmp/xdg && mkdir -p $XDG_RUNTIME_DIR && chmod 700 $XDG_RUNTIME_DIR`; con systemd viene settata in automatico |
 | `make` fallisce: `sdl2: No such file or directory` | mancano i pacchetti **-dev** delle SDL2 | reinstalla i dev pkg della tua distro (sez. sopra) oppure esporta `SDL_CFLAGS`/`SDL_LIBS` |
 | `undefined reference to IMG_Load/...` | SDL2_image/ttf/mixer non trovati dal linker | verifica `pkg-config --libs SDL2_image SDL2_ttf SDL2_mixer` |
 | Schermo nero / `Could not initialize SDL` | nessun server video raggiungibile | prova `DISCADIA_VIDEODRIVER=x11` (o `wayland`, `kmsdrm`, `fbcon`); su console senza X usa `kmsdrm`/`fbcon` |
