@@ -31,7 +31,7 @@ CORE_SRCS = \
        src/ui/top_bar.c src/ui/carousel.c src/ui/metadata_panel.c \
        src/ui/empty_screen.c src/ui/launch_screen.c src/ui/widgets.c \
        src/ui/texture_cache.c src/ui/font_cache.c src/ui/animation.c \
-       src/ui/toast.c src/ui/boot_screen.c src/ui/menu_screen.c \
+       src/ui/toast.c src/ui/boot_screen.c
        src/theme/theme.c src/theme/theme_parser.c src/theme/theme_assets.c \
        src/input/input.c src/input/controller.c src/input/keyboard.c \
        src/input/input_mapping.c src/input/input_hotplug.c \
