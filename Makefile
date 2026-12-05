@@ -26,7 +26,7 @@ TARGET = discadia
 TEST_TARGET = discadia_tests
 
 CORE_SRCS = $(filter-out src/main.c,$(shell find src -type f -name "*.c" | grep -v "tests/"))
-
+THIRD_PARTY_SRCS = third_party/cJSON/cJSON.c
 APP_SRCS = src/main.c $(CORE_SRCS)
 TEST_SRCS = tests/test_main.c $(CORE_SRCS)
 
