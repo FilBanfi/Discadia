@@ -490,3 +490,7 @@ Makefile            build/test/run/install (+ override SDL_CFLAGS/SDL_LIBS)
 ## Licenza
 
 GPLv3 — vedi [LICENSE](LICENSE).
+
+## Third-party libraries
+
+- [cJSON](https://github.com/DaveGamble/cJSON) by Dave Gamble (MIT License)
