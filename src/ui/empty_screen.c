@@ -3,6 +3,10 @@
  * no items: spinning disc glyph + localized guidance text.
  */
 
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
 #include "ui/empty_screen.h"
 #include "ui/widgets.h"
 #include "i18n/locale.h"
