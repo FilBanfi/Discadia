@@ -25,33 +25,7 @@ LDLIBS = $(SDL_LIBS) -lm
 TARGET = discadia
 TEST_TARGET = discadia_tests
 
-CORE_SRCS = \
-       src/log.c \
-       src/ui/renderer.c src/ui/layout.c src/ui/home_screen.c \
-       src/ui/top_bar.c src/ui/carousel.c src/ui/metadata_panel.c \
-       src/ui/empty_screen.c src/ui/launch_screen.c src/ui/widgets.c \
-       src/ui/texture_cache.c src/ui/font_cache.c src/ui/animation.c \
-       src/ui/toast.c src/ui/boot_screen.c \
-       src/theme/theme.c src/theme/theme_parser.c src/theme/theme_assets.c \
-       src/input/input.c src/input/controller.c \
-       src/input/input_mapping.c src/input/input_hotplug.c \
-       src/library/library.c src/library/library_item.c src/library/metadata.c \
-       src/library/scanner.c src/library/sorter.c src/library/desktop_entries.c \
-       src/media/disc_manager.c src/media/disc_drive.c src/media/disc_scanner.c \
-       src/engine/engine.c src/engine/engine_registry.c src/engine/launcher.c \
-       src/engine/variables.c src/engine/process.c \
-       src/settings/settings_screen.c src/settings/settings_model.c \
-       src/settings/settings_store.c src/settings/input_remap_screen.c \
-       src/settings/theme_selector.c src/settings/language_selector.c \
-       src/store/store_screen.c src/store/store_model.c src/store/store_index.c \
-       src/store/store_client.c src/store/package_manifest.c \
-       src/store/package_installer.c src/store/compatibility.c \
-       src/audio/audio.c src/audio/sound_cache.c \
-       src/i18n/locale.c src/i18n/locale_store.c \
-       src/system/system_info.c src/system/power.c src/system/time_service.c \
-       src/app/app.c src/app/app_state.c src/app/navigation.c \
-       src/util/fs.c src/util/json.c src/util/string_util.c src/util/path_util.c \
-       third_party/cJSON/cJSON.c
+CORE_SRCS = $(filter-out src/main.c,$(shell find src -type f -name "*.c" | grep -v "tests/"))
 
 APP_SRCS = src/main.c $(CORE_SRCS)
 TEST_SRCS = tests/test_main.c $(CORE_SRCS)
