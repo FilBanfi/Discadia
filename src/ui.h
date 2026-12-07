@@ -29,23 +29,24 @@ typedef struct {
 typedef struct {
     SDL_Window* window;
     SDL_Renderer* renderer;
+    SDL_GameController* controller;
     
-    /* Font (con fallback automatico) */
     TTF_Font* font_title;
     TTF_Font* font_body;
     TTF_Font* font_small;
     
-    /* Colori dal tema */
     SDL_Color col_bg;
     SDL_Color col_text;
     SDL_Color col_text_sec;
     SDL_Color col_accent;
     
-    /* Risoluzione logica (mantiene l'aspect ratio su qualsiasi schermo) */
     int logical_w;
     int logical_h;
     
-    /* Sistema Toast */
+    /* Carousel animation */
+    float carousel_offset;
+    float carousel_target_offset;
+    
     Toast toast;
 } UIContext;
 

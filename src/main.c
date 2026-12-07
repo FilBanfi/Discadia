@@ -46,20 +46,30 @@ int main(int argc, char* argv[]) {
 
     while (running) {
         while (SDL_PollEvent(&event)) {
-            if (event.type == SDL_QUIT) {
+        if (event.type == SDL_QUIT) {
+            running = false;
+        } else if (event.type == SDL_KEYDOWN) {
+            if (event.key.keysym.sym == SDLK_ESCAPE || event.key.keysym.sym == SDLK_q) {
                 running = false;
-            } else if (event.type == SDL_KEYDOWN) {
-                if (event.key.keysym.sym == SDLK_ESCAPE || event.key.keysym.sym == SDLK_q) {
-                    running = false;
-                } else if (current_screen == UI_SCREEN_HOME) {
-                    if (event.key.keysym.sym == SDLK_LEFT && selected_index > 0) {
-                        selected_index--;
-                    } else if (event.key.keysym.sym == SDLK_RIGHT && selected_index < lib.count - 1) {
-                        selected_index++;
-                    }
+            } else if (current_screen == UI_SCREEN_HOME) {
+                if (event.key.keysym.sym == SDLK_LEFT && selected_index > 0) {
+                    selected_index--;
+                } else if (event.key.keysym.sym == SDLK_RIGHT && selected_index < lib.count - 1) {
+                    selected_index++;
                 }
             }
         }
+        } else if (event.type == SDL_CONTROLLERBUTTONDOWN) {
+            if (current_screen == UI_SCREEN_HOME) {
+                if (event.cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_LEFT && selected_index > 0) {
+                    selected_index--;
+                } else if (event.cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT && selected_index < lib.count - 1) {
+                    selected_index++;
+                }
+            }
+        }
+    }
+}
 
         /* Transizione Boot -> Home */
         if (current_screen == UI_SCREEN_BOOT && SDL_GetTicks() - boot_start_time > 800) {
