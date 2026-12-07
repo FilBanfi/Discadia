@@ -63,6 +63,8 @@ int main(int argc, char* argv[]) {
     LOG_INFO("Main loop avviato. ESC/Q per uscire, frecce/D-Pad per navigare.");
 
     while (running) {
+        /* 1. Eventi SDL standard (tastiera + quit) */
+        SDL_Event event;
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_QUIT) {
                 running = false;
@@ -71,7 +73,7 @@ int main(int argc, char* argv[]) {
                     running = false;
                 } else if (current_screen == UI_SCREEN_HOME) {
                     Uint32 now = SDL_GetTicks();
-                    if (now - last_nav_time < 150) break;  /* Debounce 150ms */
+                    if (now - last_nav_time < 150) break;
                     if (event.key.keysym.sym == SDLK_LEFT && selected_index > 0) {
                         selected_index--;
                         last_nav_time = now;
@@ -80,37 +82,54 @@ int main(int argc, char* argv[]) {
                         last_nav_time = now;
                     }
                 }
-            } else if (event.type == SDL_CONTROLLERBUTTONDOWN) {
-                if (current_screen == UI_SCREEN_HOME) {
-                    Uint32 now = SDL_GetTicks();
-                    if (now - last_nav_time < 200) break;  /* Debounce 200ms per controller */
-                    if (event.cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_LEFT && selected_index > 0) {
-                        selected_index--;
-                        last_nav_time = now;
-                    } else if (event.cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT && selected_index < lib.count - 1) {
-                        selected_index++;
-                        last_nav_time = now;
-                    }
+            }
+        }
+
+        /* 2. Polling joystick (universale, funziona con qualsiasi controller) */
+        int joy_action = ui_poll_joystick(&ctx);
+        if (joy_action != 0 && current_screen == UI_SCREEN_HOME) {
+            Uint32 now = SDL_GetTicks();
+            if (now - last_nav_time >= 200) {  /* Debounce 200ms */
+                if (joy_action == 1 && selected_index > 0) {
+                    selected_index--;
+                    last_nav_time = now;
+                } else if (joy_action == 2 && selected_index < lib.count - 1) {
+                    selected_index++;
+                    last_nav_time = now;
+                } else if (joy_action == 10) {
+                    /* Conferma: lancia il gioco (da implementare) */
+                    LOG_INFO("Conferma premuta su: %s", lib.entries[selected_index].title);
+                    ui_show_toast(&ctx, "Lancio in sviluppo...", false, 1500);
+                    last_nav_time = now;
+                } else if (joy_action == 11) {
+                    /* Indietro: per ora nothing */
+                    last_nav_time = now;
+                } else if (joy_action == 12) {
+                    /* Menu */
+                    ui_show_toast(&ctx, "Menu in sviluppo...", false, 1500);
+                    last_nav_time = now;
+                } else if (joy_action == 13) {
+                    /* Esci */
+                    running = false;
                 }
             }
         }
 
-        /* Transizione Boot -> Home (aspetta che la libreria sia pronta) */
+        /* 3. Transizione Boot -> Home */
         if (current_screen == UI_SCREEN_BOOT && SDL_GetTicks() - boot_start_time > 800) {
             current_screen = UI_SCREEN_HOME;
-            LOG_INFO("Transizione a HOME");
         }
 
-        /* Rendering */
+        /* 4. Rendering */
         if (current_screen == UI_SCREEN_HOME) {
             ui_render_home_with_library(&ctx, &lib, selected_index);
         } else {
             ui_render(&ctx, current_screen, "Discadia", NULL);
         }
 
-        SDL_Delay(16);  /* ~60fps cap */
+        SDL_Delay(16);
     }
-
+    
     /* 5. Cleanup */
     LOG_INFO("Chiusura in corso...");
     library_cleanup(&lib);

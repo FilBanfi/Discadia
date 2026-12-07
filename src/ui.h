@@ -29,7 +29,7 @@ typedef struct {
 typedef struct {
     SDL_Window* window;
     SDL_Renderer* renderer;
-    SDL_GameController* controller;
+    SDL_Joystick* joystick;    
     
     TTF_Font* font_title;
     TTF_Font* font_body;
@@ -75,5 +75,12 @@ void ui_render_home_with_library(UIContext* ctx, const Library* lib, int selecte
  * @brief Libera tutte le risorse SDL.
  */
 void ui_cleanup(UIContext* ctx);
+
+/**
+ * @brief Aggiorna lo stato del joystick e ritorna l'azione premuta.
+ * @return 0 = nulla, 1 = sinistra, 2 = destra, 3 = su, 4 = giù,
+ *         10 = conferma (B2), 11 = indietro (B1), 12 = menu (B9), 13 = esci (B8)
+ */
+int ui_poll_joystick(UIContext* ctx);
 
 #endif /* UI_H */

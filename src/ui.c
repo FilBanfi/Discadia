@@ -102,17 +102,20 @@ int ui_init(UIContext* ctx, const cJSON* theme_json) {
     ctx->carousel_offset = 0.0f;
     ctx->carousel_target_offset = 0.0f;
     ctx->toast.expire_time = 0;
-    ctx->controller = NULL;
+    ctx->joystick = NULL;
 
-    /* Apri il primo controller disponibile */
-    for (int i = 0; i < SDL_NumJoysticks(); ++i) {
-        if (SDL_IsGameController(i)) {
-            ctx->controller = SDL_GameControllerOpen(i);
-            if (ctx->controller) {
-                LOG_INFO("Controller connesso: %s", SDL_GameControllerName(ctx->controller));
-                break;
-            }
+    if (SDL_NumJoysticks() > 0) {
+        ctx->joystick = SDL_JoystickOpen(0);
+        if (ctx->joystick) {
+            LOG_INFO("Joystick aperto: %s (assi: %d, bottoni: %d)",
+                     SDL_JoystickName(0),
+                     SDL_JoystickNumAxes(ctx->joystick),
+                     SDL_JoystickNumButtons(ctx->joystick));
+        } else {
+            LOG_WARN("Impossibile aprire il joystick: %s", SDL_GetError());
         }
+    } else {
+        LOG_INFO("Nessun joystick rilevato");
     }
 
     return 0;
@@ -282,7 +285,7 @@ void ui_render_home_with_library(UIContext* ctx, const Library* lib, int selecte
 
 void ui_cleanup(UIContext* ctx) {
     if (!ctx) return;
-    if (ctx->controller) SDL_GameControllerClose(ctx->controller);
+    if (ctx->joystick) SDL_JoystickClose(ctx->joystick);
     if (ctx->font_title) TTF_CloseFont(ctx->font_title);
     if (ctx->font_body)  TTF_CloseFont(ctx->font_body);
     if (ctx->font_small) TTF_CloseFont(ctx->font_small);
@@ -290,4 +293,34 @@ void ui_cleanup(UIContext* ctx) {
     if (ctx->window)     SDL_DestroyWindow(ctx->window);
     TTF_Quit();
     SDL_Quit();
+}
+
+int ui_poll_joystick(UIContext* ctx) {
+    if (!ctx || !ctx->joystick) return 0;
+    
+    /* Dead zone per assi economici (±8000 su range -32768..32767) */
+    const int DEAD_ZONE = 8000;
+    
+    /* Controlla eventi pendenti del joystick */
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) {
+        if (e.type == SDL_JOYAXISMOTION) {
+            if (e.jaxis.axis == 0) {  /* Axis0 = sinistra/destra */
+                if (e.jaxis.value < -DEAD_ZONE) return 1;   /* sinistra */
+                if (e.jaxis.value >  DEAD_ZONE) return 2;   /* destra */
+            } else if (e.jaxis.axis == 1) {  /* Axis1 = su/giù */
+                if (e.jaxis.value < -DEAD_ZONE) return 3;   /* su */
+                if (e.jaxis.value >  DEAD_ZONE) return 4;   /* giù */
+            }
+        } else if (e.type == SDL_JOYBUTTONDOWN) {
+            switch (e.jbutton.button) {
+                case 1:  return 11;  /* B1 = X = indietro */
+                case 2:  return 10;  /* B2 = A = conferma */
+                case 8:  return 13;  /* B8 = Select = esci */
+                case 9:  return 12;  /* B9 = Start = menu */
+                default: break;
+            }
+        }
+    }
+    return 0;  /* Nessun input */
 }
