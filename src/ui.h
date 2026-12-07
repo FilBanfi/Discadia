@@ -6,6 +6,7 @@
 #include <SDL_image.h>
 #include <stdbool.h>
 #include "utils.h"
+#include "library.h"
 
 /* Stati della UI */
 typedef enum {
@@ -65,6 +66,13 @@ void ui_show_toast(UIContext* ctx, const char* msg, bool is_error, int duration_
  * @brief Funzione di rendering principale. Delega in base allo stato.
  */
 void ui_render(UIContext* ctx, UIScreen screen, const char* param1, const char* param2);
+
+/**
+ * @brief Renderizza la schermata Home con il carousel.
+ * @param lib Libreria dei giochi/app.
+ * @param selected_index Indice dell'entry selezionata.
+ */
+void ui_render_home_with_library(UIContext* ctx, const Library* lib, int selected_index);
 
 /**
  * @brief Libera tutte le risorse SDL.

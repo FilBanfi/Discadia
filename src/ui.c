@@ -162,6 +162,85 @@ void ui_render(UIContext* ctx, UIScreen screen, const char* param1, const char* 
     SDL_RenderPresent(ctx->renderer);
 }
 
+void ui_render_home_with_library(UIContext* ctx, const Library* lib, int selected_index) {
+    if (!ctx || !ctx->renderer || !lib) return;
+
+    /* 1. Pulisci lo schermo */
+    SDL_SetRenderDrawColor(ctx->renderer, ctx->col_bg.r, ctx->col_bg.g, ctx->col_bg.b, ctx->col_bg.a);
+    SDL_RenderClear(ctx->renderer);
+
+    /* 2. Top Bar (Data/Ora) */
+    time_t now = time(NULL);
+    struct tm* t = localtime(&now);
+    char time_str[64];
+    strftime(time_str, sizeof(time_str), "%H:%M  |  %d/%m/%Y", t);
+    draw_centered_text(ctx, ctx->font_small, time_str, ctx->col_text_sec, -(ctx->logical_h / 2) + 40);
+
+    /* 3. Carousel (per ora rettangoli colorati con titoli) */
+    if (lib->count > 0) {
+        int item_width = 200;
+        int item_height = 280;
+        int spacing = 40;
+        int start_x = (ctx->logical_w - item_width) / 2 - (selected_index * (item_width + spacing));
+        int y = (ctx->logical_h - item_height) / 2;
+
+        for (int i = 0; i < lib->count; i++) {
+            int x = start_x + (i * (item_width + spacing));
+            
+            /* Salta se fuori dallo schermo */
+            if (x + item_width < 0 || x > ctx->logical_w) continue;
+
+            SDL_Rect rect = {x, y, item_width, item_height};
+            
+            /* Colore diverso per giochi e app di sistema */
+            if (lib->entries[i].type == ENTRY_GAME) {
+                SDL_SetRenderDrawColor(ctx->renderer, 50, 100, 150, 255);
+            } else {
+                SDL_SetRenderDrawColor(ctx->renderer, 100, 50, 150, 255);
+            }
+            SDL_RenderFillRect(ctx->renderer, &rect);
+
+            /* Bordo per l'elemento selezionato */
+            if (i == selected_index) {
+                SDL_SetRenderDrawColor(ctx->renderer, ctx->col_accent.r, ctx->col_accent.g, ctx->col_accent.b, 255);
+                SDL_RenderDrawRect(ctx->renderer, &rect);
+                
+                /* Ingrandisci leggermente l'elemento selezionato */
+                int scale = 20;
+                SDL_Rect scaled_rect = {x - scale, y - scale, item_width + scale * 2, item_height + scale * 2};
+                SDL_RenderDrawRect(ctx->renderer, &scaled_rect);
+            }
+
+            /* Titolo (centrato nel rettangolo) */
+            draw_centered_text(ctx, ctx->font_small, lib->entries[i].title, ctx->col_text, y + item_height / 2 - 200 + (i * 0));
+        }
+
+        /* 4. Metadata Panel (sotto il carousel) */
+        if (selected_index >= 0 && selected_index < lib->count) {
+            const Entry* selected = &lib->entries[selected_index];
+            
+            /* Titolo del gioco selezionato */
+            draw_centered_text(ctx, ctx->font_title, selected->title, ctx->col_text, 100);
+            
+            /* Descrizione */
+            draw_centered_text(ctx, ctx->font_body, selected->description, ctx->col_text_sec, 180);
+            
+            /* Metadati (piattaforma, anno, ecc.) */
+            char meta[256];
+            snprintf(meta, sizeof(meta), "%s • %d • %s", 
+                     selected->platform, selected->year, selected->publisher);
+            draw_centered_text(ctx, ctx->font_small, meta, ctx->col_text_sec, 240);
+        }
+    } else {
+        draw_centered_text(ctx, ctx->font_title, "Nessun gioco disponibile", ctx->col_text, 0);
+    }
+
+    /* 5. Toast (se attivo) */
+    /* ... (stesso codice di ui_render) ... */
+
+    SDL_RenderPresent(ctx->renderer);
+}
+
 void ui_cleanup(UIContext* ctx) {
     if (!ctx) return;
     if (ctx->font_title) TTF_CloseFont(ctx->font_title);
