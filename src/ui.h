@@ -18,10 +18,10 @@ typedef enum {
     UI_SCREEN_EMPTY
 } UIScreen;
 
-/* Struttura per i messaggi Toast (avvisi temporanei) */
+/* Struttura per i messaggi Toast */
 typedef struct {
     char message[256];
-    Uint32 expire_time; /* 0 se inattivo */
+    Uint32 expire_time;
     bool is_error;
 } Toast;
 
@@ -43,7 +43,7 @@ typedef struct {
     int logical_w;
     int logical_h;
     
-    /* Carousel animation */
+    /* Animazione carousel */
     float carousel_offset;
     float carousel_target_offset;
     
@@ -51,27 +51,23 @@ typedef struct {
 } UIContext;
 
 /**
- * @brief Inizializza SDL, finestra, renderer e carica i font.
- * @param ctx Contesto da inizializzare.
- * @param theme_json Configurazione del tema (può essere NULL per default).
- * @return 0 in caso di successo, -1 in caso di errore critico.
+ * @brief Inizializza SDL, finestra, renderer, font e controller.
  */
 int ui_init(UIContext* ctx, const cJSON* theme_json);
 
 /**
- * @brief Mostra un messaggio toast temporaneo.
+ * @brief Mostra un toast temporaneo.
  */
 void ui_show_toast(UIContext* ctx, const char* msg, bool is_error, int duration_ms);
 
 /**
- * @brief Funzione di rendering principale. Delega in base allo stato.
+ * @brief Rendering base (BOOT, LAUNCHING, placeholder).
+ * @param param1 Titolo principale, param2 sottotitolo.
  */
 void ui_render(UIContext* ctx, UIScreen screen, const char* param1, const char* param2);
 
 /**
- * @brief Renderizza la schermata Home con il carousel.
- * @param lib Libreria dei giochi/app.
- * @param selected_index Indice dell'entry selezionata.
+ * @brief Rendering della Home con libreria e carousel animato.
  */
 void ui_render_home_with_library(UIContext* ctx, const Library* lib, int selected_index);
 

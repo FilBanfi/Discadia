@@ -40,4 +40,9 @@ void library_load_from_path(Library* lib, const char* path, bool is_from_disc);
 void library_sort(Library* lib);
 void library_cleanup(Library* lib);
 
+/**
+ * @brief Aggiunge un'entry alla libreria (usata per app di sistema).
+ */
+void library_add_entry_public(Library* lib, const Entry* entry);
+
 #endif

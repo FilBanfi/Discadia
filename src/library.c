@@ -98,6 +98,23 @@ static int compare_entries(const void* a, const void* b) {
     return strcmp(ea->title, eb->title);
 }
 
+void library_add_entry_public(Library* lib, const Entry* entry) {
+    if (!lib || !entry) return;
+    
+    if (lib->count >= lib->capacity) {
+        int new_capacity = lib->capacity == 0 ? 10 : lib->capacity * 2;
+        Entry* new_entries = realloc(lib->entries, new_capacity * sizeof(Entry));
+        if (!new_entries) {
+            LOG_ERROR("library_add_entry_public: fallimento allocazione");
+            return;
+        }
+        lib->entries = new_entries;
+        lib->capacity = new_capacity;
+    }
+    
+    lib->entries[lib->count++] = *entry;
+}
+
 void library_sort(Library* lib) {
     if (!lib || !lib->entries || lib->count == 0) return;
     qsort(lib->entries, lib->count, sizeof(Entry), compare_entries);
