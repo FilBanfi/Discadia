@@ -277,9 +277,6 @@ fn show_idle(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> bool {
 
     if event::poll(Duration::from_secs(2)).unwrap_or(false) {
         if let Ok(Event::Key(key)) = event::read() {
-            if key.code == KeyCode::Char('c') && key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL) {
-                return false;
-            }
         }
     }
 
@@ -372,27 +369,31 @@ fn show_bsod(message: &str) {
     let w = width as usize;
     let border = "┌".to_string() + &"─".repeat(w.saturating_sub(2)) + "┐";
     let border_end = "└".to_string() + &"─".repeat(w.saturating_sub(2)) + "┘";
-    let line = "│".to_string() + &" ".repeat(w.saturating_sub(2)) + "│";
+    let empty_line = "│".to_string() + &" ".repeat(w.saturating_sub(2)) + "│";
 
     println!("\x1b[2J\x1b[H");
     println!("{}", border);
-    println!("{}", line);
-    println!("│  A FATAL ERROR HAS OCCURRED{}", " ".repeat(w.saturating_sub(30)));
-    println!("{}", line);
-    println!("│  Discadia has encountered an unexpected error.{}", " ".repeat(w.saturating_sub(50)));
-    println!("{}", line);
-    println!("│  Error: {}{}", message, " ".repeat(w.saturating_sub(message.len() + 10)));
-    println!("│  Location: {}{}", {
-        let loc = message.split("Location: ").nth(1).unwrap_or("Unknown");
-        loc
-    }, " ".repeat(w.saturating_sub(20)));
-    println!("{}", line);
-    println!("│  The system will restart in:{}{}", " ".repeat(w.saturating_sub(30)), "");
-    println!("{}", line);
+    println!("{}", empty_line);
+    println!("│  A FATAL ERROR HAS OCCURRED");
+    println!("{}", empty_line);
+    println!("│  Discadia has encountered an unexpected error.");
+    println!("{}", empty_line);
+    println!("│  Error details:");
+    
+    // Stampa il messaggio riga per riga per evitare di rompere il box
+    for msg_line in message.lines() {
+        println!("│    {}", msg_line);
+    }
+    
+    println!("{}", empty_line);
+    println!("│  The system will restart in:");
+    println!("{}", empty_line);
 
     for i in (1..=5).rev() {
         let countdown = format!("  {} seconds...", i);
-        print!("\r│{}{}│", countdown, " ".repeat(w.saturating_sub(countdown.len() + 2)));
+        // Padding dinamico per allineare la chiusura del box
+        let padding = w.saturating_sub(countdown.len() + 2);
+        print!("\r│{}{}│", countdown, " ".repeat(padding));
         io::stdout().flush().unwrap();
         thread::sleep(Duration::from_secs(1));
     }
