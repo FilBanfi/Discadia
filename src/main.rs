@@ -2,11 +2,11 @@
 
 use chrono::Local;
 use crossterm::{
-    event::{self, Event, KeyCode},
+    event::{self, Event, KeyCode, KeyModifiers},
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen, size},
 };
-use gilrs::Gilrs; // GILRS
+use gilrs::Gilrs;
 use ratatui::{
     backend::CrosstermBackend,
     layout::{Alignment, Constraint, Direction, Layout},
@@ -44,8 +44,7 @@ fn main() {
 
     setup_ctrlc_handler();
 
-    // GILRS: Inizializza il supporto ai gamepad
-    let mut gilrs = Gilrs::new().expect("Failed to initialize gilrs (controller support)");
+    let mut gilrs = Gilrs::new().expect("Failed to initialize gilrs");
 
     enable_raw_mode().expect("Failed to enable raw mode");
     let mut stdout = io::stdout();
@@ -58,7 +57,6 @@ fn main() {
             break;
         }
 
-        // GILRS: Aggiorna lo stato dei controller (necessario per rilevare nuovi dispositivi)
         gilrs.update();
 
         match check_disc() {
@@ -99,7 +97,9 @@ fn main() {
                 eject_disc();
             }
             Ok(false) => {
-                show_idle(&mut terminal, &mut gilrs);
+                if !show_idle(&mut terminal, &mut gilrs) {
+                    break;
+                }
                 thread::sleep(Duration::from_secs(1));
             }
             Err(e) => {
@@ -113,12 +113,138 @@ fn main() {
     execute!(io::stdout(), LeaveAlternateScreen).expect("Failed to leave screen");
 }
 
-// ... [Le funzioni check_disc, mount_disc, read_launch_file, execute_launch, unmount_disc, eject_disc, count_controllers, controller_text, draw_frame restano IDENTICHE a prima] ...
-// (Per brevità non le riscrivo qui, ma tienile nel tuo file)
+fn check_disc() -> Result<bool, String> {
+    let path = "/sys/block/sr0/size";
+    if !Path::new(path).exists() {
+        return Ok(false);
+    }
 
-// --- FUNZIONI UI AGGIORNATE CON GILRS ---
+    let output = Command::new("cat")
+        .arg(path)
+        .output()
+        .map_err(|e| format!("Failed to check disc: {}", e))?;
 
-fn show_idle(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, gilrs: &mut Gilrs) {
+    if !output.status.success() {
+        return Ok(false);
+    }
+
+    let size = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    Ok(!size.is_empty() && size != "0")
+}
+
+fn mount_disc() -> Result<(), String> {
+    Command::new("mkdir")
+        .arg("-p")
+        .arg(MOUNT_POINT)
+        .output()
+        .map_err(|e| format!("Failed to create mount point: {}", e))?;
+
+    let _ = Command::new("/bin/umount").arg(MOUNT_POINT).output();
+
+    let output = Command::new("/bin/mount")
+        .args(&["/dev/sr0", MOUNT_POINT])
+        .output()
+        .map_err(|e| format!("Failed to mount disc: {}", e))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("Mount failed: {}", stderr.trim()));
+    }
+
+    Ok(())
+}
+
+fn read_launch_file() -> Result<String, String> {
+    let path = format!("{}/{}", MOUNT_POINT, LAUNCH_FILE);
+
+    let content =
+        std::fs::read_to_string(&path).map_err(|e| format!("Failed to read launch file: {}", e))?;
+
+    let trimmed = content.trim();
+    if trimmed.is_empty() {
+        return Err("Launch file is empty".to_string());
+    }
+
+    Ok(trimmed.to_string())
+}
+
+fn execute_launch(command: &str) -> i32 {
+    let output = Command::new("sh").arg("-c").arg(command).status();
+
+    match output {
+        Ok(status) => status.code().unwrap_or(1),
+        Err(_) => 1,
+    }
+}
+
+fn unmount_disc() {
+    let _ = Command::new("/bin/umount").arg(MOUNT_POINT).output();
+}
+
+fn eject_disc() {
+    let _ = Command::new("/usr/bin/eject").arg("/dev/sr0").output();
+}
+
+fn count_controllers() -> usize {
+    let entries = std::fs::read_dir("/dev/input");
+    match entries {
+        Ok(dir) => dir
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().starts_with("js"))
+            .count(),
+        Err(_) => 0,
+    }
+}
+
+fn controller_text(n: usize) -> String {
+    match n {
+        0 => "No controllers connected".to_string(),
+        1 => "1 controller connected".to_string(),
+        _ => format!("{} controllers connected", n),
+    }
+}
+
+fn draw_frame(
+    f: &mut ratatui::Frame,
+    top_left: &str,
+    top_right: &str,
+    bottom: &str,
+    content: Text,
+) {
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(3),
+            Constraint::Min(10),
+            Constraint::Length(3),
+        ])
+        .split(f.size());
+
+    let top_bar = Paragraph::new(Line::from(vec![
+        Span::styled(
+            format!(" {} ", top_left),
+            Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
+        ),
+        Span::raw(" "),
+        Span::styled(top_right.to_string(), Style::default().fg(Color::White)),
+    ]))
+    .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)));
+    f.render_widget(top_bar, chunks[0]);
+
+    let content_widget = Paragraph::new(content)
+        .alignment(Alignment::Center)
+        .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)));
+    f.render_widget(content_widget, chunks[1]);
+
+    let bottom_bar = Paragraph::new(Line::from(Span::styled(
+        format!(" {} ", bottom),
+        Style::default().fg(Color::White),
+    )))
+    .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)));
+    f.render_widget(bottom_bar, chunks[2]);
+}
+
+fn show_idle(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, gilrs: &mut Gilrs) -> bool {
     let now = Local::now();
     let time_str = now.format("%d/%m/%Y %H:%M:%S").to_string();
     let controllers = count_controllers();
@@ -134,13 +260,17 @@ fn show_idle(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, gilrs: &mut 
         })
         .expect("Failed to draw terminal");
 
-    // GILRS: Consuma eventuali eventi pendenti per non bloccare il loop
     while let Some(_) = gilrs.next_event() {}
-    
-    // Controlla anche la tastiera per Ctrl+C (gestito dal signal handler, ma puliamo il buffer)
+
     if event::poll(Duration::from_millis(50)).unwrap_or(false) {
-        if let Ok(_) = event::read() {}
+        if let Ok(Event::Key(key)) = event::read() {
+            if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+                return false;
+            }
+        }
     }
+
+    true
 }
 
 fn show_loading(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, gilrs: &mut Gilrs) {
@@ -164,7 +294,6 @@ fn show_loading(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, gilrs: &m
     thread::sleep(Duration::from_millis(500));
 }
 
-// FIX CRITICO: Ascolta sia tastiera che controller
 fn show_disk_error(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, gilrs: &mut Gilrs, message: &str) {
     let now = Local::now();
     let time_str = now.format("%d/%m/%Y %H:%M:%S").to_string();
@@ -178,29 +307,25 @@ fn show_disk_error(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, gilrs:
                 Line::from(""),
                 Line::from(Span::styled(message, Style::default().fg(Color::White))),
                 Line::from(""),
-                Line::from(Span::styled("Press any button to continue...", Style::default().fg(Color::White))), // Cambiato "key" in "button"
+                Line::from(Span::styled("Press any button to continue...", Style::default().fg(Color::White))),
             ]);
             draw_frame(f, &format!("Discadia v{}", VERSION), &time_str, &controller_text(controllers), content);
         })
         .expect("Failed to draw terminal");
 
-    // LOOP DI ATTESA INPUT (Controller + Tastiera)
     loop {
         if !RUNNING.load(Ordering::Relaxed) {
             break;
         }
 
-        // 1. Controlla tastiera (per debug SSH / Ctrl+C)
         if event::poll(Duration::from_millis(50)).unwrap_or(false) {
             if let Ok(Event::Key(_)) = event::read() {
-                break; // Qualsiasi tasto chiude l'errore
+                break;
             }
         }
 
-        // 2. Controlla Controller (GILRS)
         while let Some(gilrs::Event { event, .. }) = gilrs.next_event() {
             match event {
-                // Qualsiasi pulsante premuto o levetta mossa chiude l'errore
                 gilrs::ev::ButtonPressed(_, _) | gilrs::ev::ButtonRepeated(_, _) | gilrs::ev::AxisChanged(_, _, _) => {
                     return;
                 }
@@ -210,4 +335,50 @@ fn show_disk_error(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, gilrs:
     }
 }
 
-// ... [show_bsod e setup_ctrlc_handler restano identiche a prima] ...
+fn show_bsod(message: &str) {
+    let _ = disable_raw_mode();
+    let _ = execute!(io::stdout(), LeaveAlternateScreen);
+
+    let (width, _) = size().unwrap_or((80, 24));
+    let w = width as usize;
+    let border = "┌".to_string() + &"─".repeat(w.saturating_sub(2)) + "┐";
+    let border_end = "└".to_string() + &"─".repeat(w.saturating_sub(2)) + "┘";
+    let empty_line = "│".to_string() + &" ".repeat(w.saturating_sub(2)) + "│";
+
+    println!("\x1b[2J\x1b[H");
+    println!("{}", border);
+    println!("{}", empty_line);
+    println!("│  A FATAL ERROR HAS OCCURRED");
+    println!("{}", empty_line);
+    println!("│  Discadia has encountered an unexpected error.");
+    println!("{}", empty_line);
+    println!("│  Error details:");
+
+    for msg_line in message.lines() {
+        println!("│    {}", msg_line);
+    }
+
+    println!("{}", empty_line);
+    println!("│  The system will restart in:");
+    println!("{}", empty_line);
+
+    for i in (1..=5).rev() {
+        let countdown = format!("  {} seconds...", i);
+        let padding = w.saturating_sub(countdown.len() + 2);
+        print!("\r│{}{}│", countdown, " ".repeat(padding));
+        io::stdout().flush().unwrap();
+        thread::sleep(Duration::from_secs(1));
+    }
+
+    println!("\n{}", border_end);
+
+    let _ = Command::new("/sbin/reboot").output();
+    std::process::exit(1);
+}
+
+fn setup_ctrlc_handler() {
+    ctrlc::set_handler(|| {
+        RUNNING.store(false, Ordering::Relaxed);
+    })
+    .expect("Failed to set Ctrl+C handler");
+}
