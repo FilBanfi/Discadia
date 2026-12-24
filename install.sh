@@ -24,7 +24,7 @@ run_cmd() {
 
 echo "Installing Discadia..."
 
-# Update system
+# Update package list
 if ! $VERBOSE; then
     echo "Updating package list..."
 fi
@@ -46,12 +46,12 @@ run_cmd sudo apt install -y \
     stella \
     dosbox
 
-# Install Rust if needed
+# Install Rust if needed (show output to catch errors)
 if ! command -v rustc &> /dev/null; then
     if ! $VERBOSE; then
         echo "Installing Rust..."
     fi
-    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y > /dev/null 2>&1
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
     export PATH="$HOME/.cargo/bin:$PATH"
 fi
 
@@ -94,11 +94,11 @@ ExecStart=
 ExecStart=-/sbin/agetty --autologin $USER --noclear %I $TERM
 EOF
 
-# Auto-start (avoid duplicates)
+# Auto-start with sudo (avoid duplicates)
 if ! $VERBOSE; then
     echo "Setting up auto-start..."
 fi
-grep -q "^discadia$" ~/.bash_profile 2>/dev/null || echo "discadia" >> ~/.bash_profile
+grep -q "^sudo discadia$" ~/.bash_profile 2>/dev/null || echo "sudo discadia" >> ~/.bash_profile
 
 if ! $VERBOSE; then
     echo ""
