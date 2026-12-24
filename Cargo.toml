@@ -1,7 +1,7 @@
 [package]
 name = "discadia"
-version = "0.1"
-edition = "20261224"
+version = "0.1.0"
+edition = "2021"
 description = "Minimalist disc-based retro gaming launcher"
 license = "GPL-3.0"
 
@@ -9,3 +9,4 @@ license = "GPL-3.0"
 ratatui = "0.28"
 crossterm = "0.28"
 chrono = "0.4"
+ctrlc = "3.4"
