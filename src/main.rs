@@ -239,10 +239,19 @@ fn draw_frame(
     .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)));
     f.render_widget(top_right_widget, top_inner[1]);
 
-    // Content: centrato ORIZZONTALMENTE e VERTICALMENTE
-    let content_widget = Paragraph::new(content)
+    // Content: centrato orizzontalmente e verticalmente (padding calcolato)
+    let content_height = content.height() as u16;
+    let available_height = chunks[1].height.saturating_sub(2); // -2 per i bordi
+    let vertical_padding = available_height.saturating_sub(content_height) / 2;
+
+    let mut padded_content = Text::default();
+    for _ in 0..vertical_padding {
+        padded_content.lines.push(Line::from(""));
+    }
+    padded_content.lines.extend(content.lines);
+
+    let content_widget = Paragraph::new(padded_content)
         .alignment(Alignment::Center)
-        .vertical_alignment(ratatui::layout::Alignment::Center)
         .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)));
     f.render_widget(content_widget, chunks[1]);
 
@@ -254,7 +263,6 @@ fn draw_frame(
     .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)));
     f.render_widget(bottom_bar, chunks[2]);
 }
-
 fn show_idle(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, gilrs: &mut Gilrs) -> bool {
     let now = Local::now();
     let time_str = now.format("%d/%m/%Y %H:%M:%S").to_string();
