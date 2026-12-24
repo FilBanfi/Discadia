@@ -15,6 +15,7 @@ use ratatui::{
     Terminal,
 };
 use std::io::{self, Write};
+use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -106,22 +107,36 @@ fn main() {
     execute!(io::stdout(), LeaveAlternateScreen).expect("Failed to leave screen");
 }
 
+// FIX 3: Controllo esistenza file e successo comando
 fn check_disc() -> Result<bool, String> {
+    let path = "/sys/block/sr0/size";
+    if !Path::new(path).exists() {
+        return Ok(false); // No CD drive attached
+    }
+
     let output = Command::new("cat")
-        .arg("/sys/block/sr0/size")
+        .arg(path)
         .output()
         .map_err(|e| format!("Failed to check disc: {}", e))?;
 
+    if !output.status.success() {
+        return Ok(false);
+    }
+
     let size = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    Ok(size != "0")
+    Ok(!size.is_empty() && size != "0")
 }
 
+// FIX 4: Umount preventivo per gestire crash precedenti
 fn mount_disc() -> Result<(), String> {
     Command::new("mkdir")
         .arg("-p")
         .arg(MOUNT_POINT)
         .output()
         .map_err(|e| format!("Failed to create mount point: {}", e))?;
+
+    // Unmount preventivo silenzioso
+    let _ = Command::new("/bin/umount").arg(MOUNT_POINT).output();
 
     let output = Command::new("/bin/mount")
         .args(&["/dev/sr0", MOUNT_POINT])
@@ -172,11 +187,7 @@ fn count_controllers() -> usize {
     match entries {
         Ok(dir) => dir
             .filter_map(|e| e.ok())
-            .filter(|e| {
-                e.file_name()
-                    .to_string_lossy()
-                    .starts_with("js")
-            })
+            .filter(|e| e.file_name().to_string_lossy().starts_with("js"))
             .count(),
         Err(_) => 0,
     }
@@ -209,38 +220,24 @@ fn draw_frame(
     let top_bar = Paragraph::new(Line::from(vec![
         Span::styled(
             format!(" {} ", top_left),
-            Style::default()
-                .fg(Color::White)
-                .add_modifier(Modifier::BOLD),
+            Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
         ),
         Span::raw(" "),
         Span::styled(top_right.to_string(), Style::default().fg(Color::White)),
     ]))
-    .block(
-        Block::default()
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::White)),
-    );
+    .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)));
     f.render_widget(top_bar, chunks[0]);
 
     let content_widget = Paragraph::new(content)
         .alignment(Alignment::Center)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_style(Style::default().fg(Color::White)),
-        );
+        .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)));
     f.render_widget(content_widget, chunks[1]);
 
     let bottom_bar = Paragraph::new(Line::from(Span::styled(
         format!(" {} ", bottom),
         Style::default().fg(Color::White),
     )))
-    .block(
-        Block::default()
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::White)),
-    );
+    .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)));
     f.render_widget(bottom_bar, chunks[2]);
 }
 
@@ -253,33 +250,18 @@ fn show_idle(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> bool {
         .draw(|f| {
             let content = Text::from(vec![
                 Line::from(""),
-                Line::from(Span::styled(
-                    "No game inserted.",
-                    Style::default()
-                        .fg(Color::White)
-                        .add_modifier(Modifier::BOLD),
-                )),
-                Line::from(Span::styled(
-                    "Insert a disk to start.",
-                    Style::default().fg(Color::White),
-                )),
+                Line::from(Span::styled("No game inserted.", Style::default().fg(Color::White).add_modifier(Modifier::BOLD))),
+                Line::from(Span::styled("Insert a disk to start.", Style::default().fg(Color::White))),
             ]);
-
-            draw_frame(
-                f,
-                &format!("Discadia v{}", VERSION),
-                &time_str,
-                &controller_text(controllers),
-                content,
-            );
+            draw_frame(f, &format!("Discadia v{}", VERSION), &time_str, &controller_text(controllers), content);
         })
         .expect("Failed to draw terminal");
 
     if event::poll(Duration::from_secs(2)).unwrap_or(false) {
-        if let Ok(Event::Key(key)) = event::read() {
+        if let Ok(Event::Key(_key)) = event::read() {
+            // Ignora input, il loop continua. Ctrl+C è gestito dal signal handler.
         }
     }
-
     true
 }
 
@@ -292,26 +274,11 @@ fn show_loading(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) {
         .draw(|f| {
             let content = Text::from(vec![
                 Line::from(""),
-                Line::from(Span::styled(
-                    "Loading...",
-                    Style::default()
-                        .fg(Color::White)
-                        .add_modifier(Modifier::BOLD),
-                )),
+                Line::from(Span::styled("Loading...", Style::default().fg(Color::White).add_modifier(Modifier::BOLD))),
                 Line::from(""),
-                Line::from(Span::styled(
-                    "Do not remove the disk.",
-                    Style::default().fg(Color::White),
-                )),
+                Line::from(Span::styled("Do not remove the disk.", Style::default().fg(Color::White))),
             ]);
-
-            draw_frame(
-                f,
-                &format!("Discadia v{}", VERSION),
-                &time_str,
-                &controller_text(controllers),
-                content,
-            );
+            draw_frame(f, &format!("Discadia v{}", VERSION), &time_str, &controller_text(controllers), content);
         })
         .expect("Failed to draw terminal");
 
@@ -327,28 +294,13 @@ fn show_disk_error(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, messag
         .draw(|f| {
             let content = Text::from(vec![
                 Line::from(""),
-                Line::from(Span::styled(
-                    "DISK ERROR",
-                    Style::default()
-                        .fg(Color::White)
-                        .add_modifier(Modifier::BOLD),
-                )),
+                Line::from(Span::styled("DISK ERROR", Style::default().fg(Color::White).add_modifier(Modifier::BOLD))),
                 Line::from(""),
                 Line::from(Span::styled(message, Style::default().fg(Color::White))),
                 Line::from(""),
-                Line::from(Span::styled(
-                    "Press any key to continue...",
-                    Style::default().fg(Color::White),
-                )),
+                Line::from(Span::styled("Press any key to continue...", Style::default().fg(Color::White))),
             ]);
-
-            draw_frame(
-                f,
-                &format!("Discadia v{}", VERSION),
-                &time_str,
-                &controller_text(controllers),
-                content,
-            );
+            draw_frame(f, &format!("Discadia v{}", VERSION), &time_str, &controller_text(controllers), content);
         })
         .expect("Failed to draw terminal");
 
@@ -380,7 +332,6 @@ fn show_bsod(message: &str) {
     println!("{}", empty_line);
     println!("│  Error details:");
     
-    // Stampa il messaggio riga per riga per evitare di rompere il box
     for msg_line in message.lines() {
         println!("│    {}", msg_line);
     }
@@ -391,7 +342,6 @@ fn show_bsod(message: &str) {
 
     for i in (1..=5).rev() {
         let countdown = format!("  {} seconds...", i);
-        // Padding dinamico per allineare la chiusura del box
         let padding = w.saturating_sub(countdown.len() + 2);
         print!("\r│{}{}│", countdown, " ".repeat(padding));
         io::stdout().flush().unwrap();
