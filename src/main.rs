@@ -123,7 +123,7 @@ fn mount_disc() -> Result<(), String> {
         .output()
         .map_err(|e| format!("Failed to create mount point: {}", e))?;
 
-    let output = Command::new("mount")
+    let output = Command::new("/bin/mount")
         .args(&["/dev/sr0", MOUNT_POINT])
         .output()
         .map_err(|e| format!("Failed to mount disc: {}", e))?;
@@ -160,11 +160,11 @@ fn execute_launch(command: &str) -> i32 {
 }
 
 fn unmount_disc() {
-    let _ = Command::new("umount").arg(MOUNT_POINT).output();
+    let _ = Command::new("/bin/umount").arg(MOUNT_POINT).output();
 }
 
 fn eject_disc() {
-    let _ = Command::new("eject").arg("/dev/sr0").output();
+    let _ = Command::new("/usr/bin/eject").arg("/dev/sr0").output();
 }
 
 fn count_controllers() -> usize {
@@ -399,7 +399,7 @@ fn show_bsod(message: &str) {
 
     println!("\n{}", border_end);
 
-    let _ = Command::new("sudo").arg("reboot").output();
+    let _ = Command::new("/sbin/reboot").output();
     std::process::exit(1);
 }
 
