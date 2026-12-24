@@ -57,8 +57,6 @@ fn main() {
             break;
         }
 
-        gilrs.update();
-
         match check_disc() {
             Ok(true) => {
                 if let Err(e) = mount_disc() {
@@ -218,7 +216,7 @@ fn draw_frame(
             Constraint::Min(10),
             Constraint::Length(3),
         ])
-        .split(f.size());
+        .split(f.area());
 
     let top_bar = Paragraph::new(Line::from(vec![
         Span::styled(
@@ -326,7 +324,9 @@ fn show_disk_error(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, gilrs:
 
         while let Some(gilrs::Event { event, .. }) = gilrs.next_event() {
             match event {
-                gilrs::ev::ButtonPressed(_, _) | gilrs::ev::ButtonRepeated(_, _) | gilrs::ev::AxisChanged(_, _, _) => {
+                gilrs::Event::ButtonPressed(_, _) 
+                        | gilrs::Event::ButtonRepeated(_, _) 
+                        | gilrs::Event::AxisChanged(_, _, _) => {
                     return;
                 }
                 _ => {}
