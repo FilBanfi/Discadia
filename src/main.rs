@@ -218,22 +218,35 @@ fn draw_frame(
         ])
         .split(f.area());
 
-    let top_bar = Paragraph::new(Line::from(vec![
-        Span::styled(
-            format!(" {} ", top_left),
-            Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
-        ),
-        Span::raw(" "),
-        Span::styled(top_right.to_string(), Style::default().fg(Color::White)),
-    ]))
-    .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)));
-    f.render_widget(top_bar, chunks[0]);
+    // Top bar: nome a sinistra, data a destra
+    let top_inner = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Min(0), Constraint::Length(24)])
+        .split(chunks[0]);
 
+    let top_left_widget = Paragraph::new(Line::from(Span::styled(
+        format!(" {} ", top_left),
+        Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
+    )))
+    .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)));
+    f.render_widget(top_left_widget, top_inner[0]);
+
+    let top_right_widget = Paragraph::new(Line::from(Span::styled(
+        format!("{} ", top_right),
+        Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
+    )))
+    .alignment(Alignment::Right)
+    .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)));
+    f.render_widget(top_right_widget, top_inner[1]);
+
+    // Content: centrato ORIZZONTALMENTE e VERTICALMENTE
     let content_widget = Paragraph::new(content)
         .alignment(Alignment::Center)
+        .vertical_alignment(ratatui::layout::Alignment::Center)
         .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)));
     f.render_widget(content_widget, chunks[1]);
 
+    // Bottom bar
     let bottom_bar = Paragraph::new(Line::from(Span::styled(
         format!(" {} ", bottom),
         Style::default().fg(Color::White),
