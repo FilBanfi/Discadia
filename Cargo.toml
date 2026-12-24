@@ -1,0 +1,11 @@
+[package]
+name = "discadia"
+version = "0.1"
+edition = "20261224"
+description = "Minimalist disc-based retro gaming launcher"
+license = "GPL-3.0"
+
+[dependencies]
+ratatui = "0.28"
+crossterm = "0.28"
+chrono = "0.4"
