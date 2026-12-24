@@ -10,3 +10,4 @@ ratatui = "0.28"
 crossterm = "0.28"
 chrono = "0.4"
 ctrlc = "3.4"
+gilrs = "0.10" # Aggiunto per il supporto nativo ai controller
