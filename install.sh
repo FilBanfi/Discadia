@@ -1,20 +1,19 @@
 #!/bin/bash
 
-# Discadia TUI Installer
+# Discadia Installer
 
 VERBOSE=false
 if [[ "$1" == "-v" ]]; then
     VERBOSE=true
 fi
 
-# Conferma installazione
+# Confirm installation
 read -p "Install Discadia? [y/N] " confirm
 if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
     echo "Installation cancelled."
     exit 0
 fi
 
-# Helper per eseguire comandi
 run_cmd() {
     if $VERBOSE; then
         "$@"
@@ -25,14 +24,13 @@ run_cmd() {
 
 echo "Installing Discadia..."
 
-# Aggiorna sistema
+# Update system
 if ! $VERBOSE; then
-    echo "Updating system..."
+    echo "Updating package list..."
 fi
 run_cmd sudo apt update
-run_cmd sudo apt upgrade -y
 
-# Installa dipendenze
+# Install dependencies
 if ! $VERBOSE; then
     echo "Installing dependencies..."
 fi
@@ -48,20 +46,16 @@ run_cmd sudo apt install -y \
     stella \
     dosbox
 
-# Installa Rust se necessario
+# Install Rust if needed
 if ! command -v rustc &> /dev/null; then
     if ! $VERBOSE; then
         echo "Installing Rust..."
     fi
-    if $VERBOSE; then
-        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
-    else
-        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y > /dev/null 2>&1
-    fi
-    source $HOME/.cargo/env
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y > /dev/null 2>&1
+    export PATH="$HOME/.cargo/bin:$PATH"
 fi
 
-# Compilazione con barra di progresso
+# Build with spinner
 if ! $VERBOSE; then
     echo "Building Discadia..."
 fi
@@ -69,28 +63,26 @@ fi
 if $VERBOSE; then
     cargo build --release
 else
-    # Compila in background
     cargo build --release > /dev/null 2>&1 &
     BUILD_PID=$!
-    
-    # Barra di progresso animata
+    SPINNER='|/-\'
+    i=0
     while kill -0 $BUILD_PID 2>/dev/null; do
-        for i in {1..20}; do
-            printf "\r[%-20s] %d%%" "$(printf '=%.0s' $(seq 1 $i))" $((i*5))
-            sleep 0.1
-        done
+        printf "\r[%c] Building..." "${SPINNER:$i:1}"
+        i=$(( (i + 1) % 4 ))
+        sleep 0.2
     done
     wait $BUILD_PID
-    printf "\r[====================] 100%%\n"
+    printf "\r[✓] Build complete\n"
 fi
 
-# Installa binario
+# Install binary
 if ! $VERBOSE; then
     echo "Installing binary..."
 fi
-run_cmd sudo cp target/release/discadia-tui /usr/local/bin/discadia
+run_cmd sudo cp target/release/discadia /usr/local/bin/discadia
 
-# Configura auto-login
+# Configure auto-login
 if ! $VERBOSE; then
     echo "Configuring auto-login..."
 fi
@@ -102,11 +94,11 @@ ExecStart=
 ExecStart=-/sbin/agetty --autologin $USER --noclear %I $TERM
 EOF
 
-# Auto-start
+# Auto-start (avoid duplicates)
 if ! $VERBOSE; then
     echo "Setting up auto-start..."
 fi
-run_cmd bash -c "echo 'discadia' >> ~/.bash_profile"
+grep -q "^discadia$" ~/.bash_profile 2>/dev/null || echo "discadia" >> ~/.bash_profile
 
 if ! $VERBOSE; then
     echo ""
