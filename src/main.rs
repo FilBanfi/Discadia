@@ -322,15 +322,8 @@ fn show_disk_error(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, gilrs:
             }
         }
 
-        while let Some(gilrs::Event { event, .. }) = gilrs.next_event() {
-            match event {
-                gilrs::Event::ButtonPressed(_, _) 
-                        | gilrs::Event::ButtonRepeated(_, _) 
-                        | gilrs::Event::AxisChanged(_, _, _) => {
-                    return;
-                }
-                _ => {}
-            }
+        while let Some(_) = gilrs.next_event() {
+            return;
         }
     }
 }
