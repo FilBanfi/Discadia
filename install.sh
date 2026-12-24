@@ -1,11 +1,55 @@
 #!/bin/bash
 
-# Discadia Installer
+# Discadia Installer - Robust version with real progress tracking
+
+set -o pipefail
 
 VERBOSE=false
 if [[ "$1" == "-v" ]]; then
     VERBOSE=true
 fi
+
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m' # No Color
+
+# Helper: run command with check
+run_cmd() {
+    local desc="$1"
+    shift
+    local cmd=("$@")
+    
+    if $VERBOSE; then
+        echo -e "${YELLOW}→ ${desc}${NC}"
+        "${cmd[@]}"
+        local status=$?
+        if [ $status -ne 0 ]; then
+            echo -e "${RED}✗ Failed: ${desc} (exit code: ${status})${NC}"
+            exit 1
+        fi
+        echo -e "${GREEN}✓ ${desc}${NC}"
+    else
+        local output
+        output=$("${cmd[@]}" 2>&1)
+        local status=$?
+        if [ $status -ne 0 ]; then
+            echo -e "${RED}✗ Failed: ${desc}${NC}"
+            echo -e "${RED}Error output:${NC}"
+            echo "$output" | head -20
+            echo ""
+            echo "Run './install.sh -v' for verbose output."
+            exit 1
+        fi
+    fi
+}
+
+# Banner
+echo "╔═══════════════════════════════════════╗"
+echo "║       Discadia Installer v0.1.0       ║"
+echo "╚═══════════════════════════════════════╝"
+echo ""
 
 # Confirm installation
 read -p "Install Discadia? [y/N] " confirm
@@ -14,94 +58,218 @@ if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
     exit 0
 fi
 
-run_cmd() {
-    if $VERBOSE; then
-        "$@"
-    else
-        "$@" > /dev/null 2>&1
-    fi
-}
+echo ""
 
-echo "Installing Discadia..."
+# Check if running as root (optional, but warn)
+if [[ $EUID -ne 0 ]]; then
+    echo -e "${YELLOW}Note: Some commands require sudo. You may be prompted for your password.${NC}"
+    echo ""
+fi
 
-# Update package list
+# 1. Update package list
 if ! $VERBOSE; then
     echo "Updating package list..."
 fi
-run_cmd sudo apt update
+run_cmd "Update package list" sudo apt-get update -qq
 
-# Install dependencies
+# 2. Install dependencies
 if ! $VERBOSE; then
     echo "Installing dependencies..."
 fi
-run_cmd sudo apt install -y \
-    build-essential \
-    curl \
-    eject \
-    fceux \
-    pcsxr \
-    snes9x \
-    mgba-sdl \
-    genesis-plus-gx \
-    stella \
+DEPS=(
+    build-essential
+    curl
+    eject
+    fceux
+    pcsxr
+    snes9x
+    mgba-sdl
+    genesis-plus-gx
+    stella
     dosbox
+)
+run_cmd "Install dependencies" sudo apt-get install -y "${DEPS[@]}"
 
-# Install Rust if needed (show output to catch errors)
+# 3. Install Rust if needed
 if ! command -v rustc &> /dev/null; then
     if ! $VERBOSE; then
         echo "Installing Rust..."
     fi
-    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+    if $VERBOSE; then
+        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+        local_status=$?
+    else
+        local output
+        output=$(curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y 2>&1)
+        local_status=$?
+    fi
+    
+    if [ $local_status -ne 0 ]; then
+        echo -e "${RED}✗ Failed to install Rust${NC}"
+        if ! $VERBOSE; then
+            echo -e "${RED}Error output:${NC}"
+            echo "$output" | head -20
+        fi
+        exit 1
+    fi
     export PATH="$HOME/.cargo/bin:$PATH"
+    
+    if ! $VERBOSE; then
+        echo -e "${GREEN}✓ Rust installed${NC}"
+    fi
+else
+    if ! $VERBOSE; then
+        echo -e "${GREEN}✓ Rust already installed${NC}"
+    fi
 fi
 
-# Build with spinner
+# 4. Build with real progress bar
 if ! $VERBOSE; then
     echo "Building Discadia..."
 fi
 
+# Create temp file for cargo output
+BUILD_LOG=$(mktemp)
+trap "rm -f $BUILD_LOG" EXIT
+
+# Estimated total crates (ratatui + crossterm + chrono + ctrlc + their deps)
+ESTIMATED_CRATES=350
+
 if $VERBOSE; then
     cargo build --release
+    BUILD_STATUS=$?
 else
-    cargo build --release > /dev/null 2>&1 &
+    # Run cargo in background, capture output
+    cargo build --release > "$BUILD_LOG" 2>&1 &
     BUILD_PID=$!
-    SPINNER='|/-\'
-    i=0
+    
+    COMPILED=0
+    FINISHED=false
+    
+    # Monitor build progress
     while kill -0 $BUILD_PID 2>/dev/null; do
-        printf "\r[%c] Building..." "${SPINNER:$i:1}"
-        i=$(( (i + 1) % 4 ))
-        sleep 0.2
+        # Count "Compiling" lines in log
+        CURRENT=$(grep -c "^   Compiling " "$BUILD_LOG" 2>/dev/null || echo 0)
+        
+        if [ "$CURRENT" != "$COMPILED" ]; then
+            COMPILED=$CURRENT
+        fi
+        
+        # Check if finished
+        if grep -q "^    Finished " "$BUILD_LOG" 2>/dev/null; then
+            FINISHED=true
+            break
+        fi
+        
+        # Check for errors
+        if grep -q "^error" "$BUILD_LOG" 2>/dev/null; then
+            break
+        fi
+        
+        # Calculate progress (cap at 95% until finished)
+        PROGRESS=$((COMPILED * 95 / ESTIMATED_CRATES))
+        if [ $PROGRESS -gt 95 ]; then
+            PROGRESS=95
+        fi
+        
+        # Draw progress bar
+        FILLED=$((PROGRESS / 5))
+        EMPTY=$((20 - FILLED))
+        BAR=$(printf '%0.s█' $(seq 1 $FILLED 2>/dev/null) 2>/dev/null || printf '%0.s#' $(seq 1 $FILLED 2>/dev/null))
+        EMPTY_BAR=$(printf '%0.s░' $(seq 1 $EMPTY 2>/dev/null) 2>/dev/null || printf '%0.s-' $(seq 1 $EMPTY 2>/dev/null))
+        
+        printf "\r  [%s%s] %d%% (%d crates)" "$BAR" "$EMPTY_BAR" "$PROGRESS" "$COMPILED"
+        
+        sleep 0.5
     done
+    
+    # Wait for build to finish
     wait $BUILD_PID
-    printf "\r[✓] Build complete\n"
+    BUILD_STATUS=$?
+    
+    # Final progress
+    if [ $BUILD_STATUS -eq 0 ]; then
+        printf "\r  [████████████████████] 100%% (%d crates)          \n" "$COMPILED"
+    fi
 fi
 
-# Install binary
+# Check build result
+if [ $BUILD_STATUS -ne 0 ]; then
+    echo ""
+    echo -e "${RED}✗ Build failed${NC}"
+    echo ""
+    echo "Error log (last 30 lines):"
+    echo "─────────────────────────────────────────"
+    tail -30 "$BUILD_LOG"
+    echo "─────────────────────────────────────────"
+    echo ""
+    echo "Run './install.sh -v' for full verbose output."
+    exit 1
+fi
+
+if ! $VERBOSE; then
+    echo -e "${GREEN}✓ Build complete${NC}"
+fi
+
+# 5. Install binary
 if ! $VERBOSE; then
     echo "Installing binary..."
 fi
-run_cmd sudo cp target/release/discadia /usr/local/bin/discadia
 
-# Configure auto-login
+# Check if binary exists
+if [ ! -f "target/release/discadia" ]; then
+    echo -e "${RED}✗ Binary not found: target/release/discadia${NC}"
+    exit 1
+fi
+
+run_cmd "Install binary" sudo cp target/release/discadia /usr/local/bin/discadia
+run_cmd "Set permissions" sudo chmod +x /usr/local/bin/discadia
+
+# 6. Configure auto-login
 if ! $VERBOSE; then
     echo "Configuring auto-login..."
 fi
-run_cmd sudo systemctl set-default multi-user.target
-run_cmd sudo mkdir -p /etc/systemd/system/getty@tty1.service.d
-run_cmd sudo tee /etc/systemd/system/getty@tty1.service.d/override.conf > /dev/null << 'EOF'
-[Service]
-ExecStart=
-ExecStart=-/sbin/agetty --autologin $USER --noclear %I $TERM
-EOF
+run_cmd "Set default target" sudo systemctl set-default multi-user.target
+run_cmd "Create getty override dir" sudo mkdir -p /etc/systemd/system/getty@tty1.service.d
 
-# Auto-start with sudo (avoid duplicates)
+# Write override file
+OVERRIDE_CONTENT="[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin $USER --noclear %I \$TERM
+"
+
+echo "$OVERRIDE_CONTENT" | run_cmd "Write getty override" sudo tee /etc/systemd/system/getty@tty1.service.d/override.conf > /dev/null
+
+# 7. Auto-start (avoid duplicates)
 if ! $VERBOSE; then
     echo "Setting up auto-start..."
 fi
-grep -q "^sudo discadia$" ~/.bash_profile 2>/dev/null || echo "sudo discadia" >> ~/.bash_profile
 
-if ! $VERBOSE; then
-    echo ""
-    echo "Installation complete!"
-    echo "Reboot your Raspberry Pi to start Discadia automatically."
+if [ -f "$HOME/.bash_profile" ]; then
+    if grep -q "^sudo discadia$" "$HOME/.bash_profile" 2>/dev/null; then
+        if $VERBOSE; then
+            echo "Auto-start already configured"
+        fi
+    else
+        echo "sudo discadia" >> "$HOME/.bash_profile"
+        if $VERBOSE; then
+            echo "Added auto-start to .bash_profile"
+        fi
+    fi
+else
+    echo "sudo discadia" > "$HOME/.bash_profile"
+    if $VERBOSE; then
+        echo "Created .bash_profile with auto-start"
+    fi
 fi
+
+# Done
+echo ""
+echo "╔═══════════════════════════════════════╗"
+echo "║          Installation Complete        ║"
+echo "╚═══════════════════════════════════════╝"
+echo ""
+echo "Discadia will start automatically on next boot."
+echo "To start manually: sudo discadia"
+echo ""
+echo "Reboot your Raspberry Pi to begin."
