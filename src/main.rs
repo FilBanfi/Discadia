@@ -1,8 +1,10 @@
+// Discadia - Minimalist disc-based retro gaming launcher
+
 use chrono::Local;
 use crossterm::{
-    event::{self, Event, KeyCode, KeyModifiers},
+    event::{self, Event, KeyCode},
     execute,
-    terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
+    terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen, size},
 };
 use ratatui::{
     backend::CrosstermBackend,
@@ -54,20 +56,20 @@ fn main() {
         match check_disc() {
             Ok(true) => {
                 if let Err(e) = mount_disc() {
-                    show_disk_error(&terminal, &format!("Mount failed: {}", e));
+                    show_disk_error(&mut terminal, &format!("Mount failed: {}", e));
                     continue;
                 }
 
                 let launch_content = match read_launch_file() {
                     Ok(content) => content,
                     Err(e) => {
-                        show_disk_error(&terminal, &e);
+                        show_disk_error(&mut terminal, &e);
                         unmount_disc();
                         continue;
                     }
                 };
 
-                show_loading(&terminal, &launch_content);
+                show_loading(&mut terminal);
 
                 disable_raw_mode().expect("Failed to disable raw mode");
                 execute!(io::stdout(), LeaveAlternateScreen).expect("Failed to leave screen");
@@ -79,7 +81,7 @@ fn main() {
 
                 if exit_code != 0 {
                     show_disk_error(
-                        &terminal,
+                        &mut terminal,
                         &format!("Emulator exited with code {}", exit_code),
                     );
                 }
@@ -91,9 +93,11 @@ fn main() {
                 if !show_idle(&mut terminal) {
                     break;
                 }
+                thread::sleep(Duration::from_secs(1));
             }
             Err(e) => {
-                show_disk_error(&terminal, &format!("Disc check failed: {}", e));
+                show_disk_error(&mut terminal, &format!("Disc check failed: {}", e));
+                thread::sleep(Duration::from_secs(2));
             }
         }
     }
@@ -151,10 +155,7 @@ fn execute_launch(command: &str) -> i32 {
 
     match output {
         Ok(status) => status.code().unwrap_or(1),
-        Err(e) => {
-            eprintln!("Failed to execute: {}", e);
-            1
-        }
+        Err(_) => 1,
     }
 }
 
@@ -167,14 +168,25 @@ fn eject_disc() {
 }
 
 fn count_controllers() -> usize {
-    let output = Command::new("ls").arg("/dev/input/js*").output();
-
-    match output {
-        Ok(out) => {
-            let stdout = String::from_utf8_lossy(&out.stdout);
-            stdout.lines().count()
-        }
+    let entries = std::fs::read_dir("/dev/input");
+    match entries {
+        Ok(dir) => dir
+            .filter_map(|e| e.ok())
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with("js")
+            })
+            .count(),
         Err(_) => 0,
+    }
+}
+
+fn controller_text(n: usize) -> String {
+    match n {
+        0 => "No controllers connected".to_string(),
+        1 => "1 controller connected".to_string(),
+        _ => format!("{} controllers connected", n),
     }
 }
 
@@ -185,8 +197,6 @@ fn draw_frame(
     bottom: &str,
     content: Text,
 ) {
-    let size = f.size();
-
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -194,7 +204,7 @@ fn draw_frame(
             Constraint::Min(10),
             Constraint::Length(3),
         ])
-        .split(size);
+        .split(f.size());
 
     let top_bar = Paragraph::new(Line::from(vec![
         Span::styled(
@@ -253,18 +263,13 @@ fn show_idle(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> bool {
                     "Insert a disk to start.",
                     Style::default().fg(Color::White),
                 )),
-                Line::from(""),
-                Line::from(Span::styled(
-                    "[Q] Quit",
-                    Style::default().fg(Color::White),
-                )),
             ]);
 
             draw_frame(
                 f,
                 &format!("Discadia v{}", VERSION),
                 &time_str,
-                &format!("{} controller(s) connected", controllers),
+                &controller_text(controllers),
                 content,
             );
         })
@@ -272,7 +277,7 @@ fn show_idle(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> bool {
 
     if event::poll(Duration::from_secs(2)).unwrap_or(false) {
         if let Ok(Event::Key(key)) = event::read() {
-            if key.code == KeyCode::Char('q') || key.code == KeyCode::Char('Q') {
+            if key.code == KeyCode::Char('c') && key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL) {
                 return false;
             }
         }
@@ -281,7 +286,7 @@ fn show_idle(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> bool {
     true
 }
 
-fn show_loading(terminal: &Terminal<CrosstermBackend<io::Stdout>>, _command: &str) {
+fn show_loading(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) {
     let now = Local::now();
     let time_str = now.format("%d/%m/%Y %H:%M:%S").to_string();
     let controllers = count_controllers();
@@ -307,7 +312,7 @@ fn show_loading(terminal: &Terminal<CrosstermBackend<io::Stdout>>, _command: &st
                 f,
                 &format!("Discadia v{}", VERSION),
                 &time_str,
-                &format!("{} controller(s) connected", controllers),
+                &controller_text(controllers),
                 content,
             );
         })
@@ -316,7 +321,7 @@ fn show_loading(terminal: &Terminal<CrosstermBackend<io::Stdout>>, _command: &st
     thread::sleep(Duration::from_millis(500));
 }
 
-fn show_disk_error(terminal: &Terminal<CrosstermBackend<io::Stdout>>, message: &str) {
+fn show_disk_error(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, message: &str) {
     let now = Local::now();
     let time_str = now.format("%d/%m/%Y %H:%M:%S").to_string();
     let controllers = count_controllers();
@@ -344,7 +349,7 @@ fn show_disk_error(terminal: &Terminal<CrosstermBackend<io::Stdout>>, message: &
                 f,
                 &format!("Discadia v{}", VERSION),
                 &time_str,
-                &format!("{} controller(s) connected", controllers),
+                &controller_text(controllers),
                 content,
             );
         })
@@ -363,25 +368,36 @@ fn show_bsod(message: &str) {
     let _ = disable_raw_mode();
     let _ = execute!(io::stdout(), LeaveAlternateScreen);
 
+    let (width, _) = size().unwrap_or((80, 24));
+    let w = width as usize;
+    let border = "┌".to_string() + &"─".repeat(w.saturating_sub(2)) + "┐";
+    let border_end = "└".to_string() + &"─".repeat(w.saturating_sub(2)) + "┘";
+    let line = "│".to_string() + &" ".repeat(w.saturating_sub(2)) + "│";
+
     println!("\x1b[2J\x1b[H");
-    println!("┌─ Discadia v{} ──────────────────────────────────────────────────────┐", VERSION);
-    println!("│                                                                       │");
-    println!("│  A FATAL ERROR HAS OCCURRED                                           │");
-    println!("│                                                                       │");
-    println!("│  Discadia has been stopped to prevent damage to your system.          │");
-    println!("│                                                                       │");
-    println!("│  Error: {}│", message);
-    println!("│                                                                       │");
-    println!("│  The system will restart in:                                          │");
-    println!("│                                                                       │");
+    println!("{}", border);
+    println!("{}", line);
+    println!("│  A FATAL ERROR HAS OCCURRED{}", " ".repeat(w.saturating_sub(30)));
+    println!("{}", line);
+    println!("│  Discadia has encountered an unexpected error.{}", " ".repeat(w.saturating_sub(50)));
+    println!("{}", line);
+    println!("│  Error: {}{}", message, " ".repeat(w.saturating_sub(message.len() + 10)));
+    println!("│  Location: {}{}", {
+        let loc = message.split("Location: ").nth(1).unwrap_or("Unknown");
+        loc
+    }, " ".repeat(w.saturating_sub(20)));
+    println!("{}", line);
+    println!("│  The system will restart in:{}{}", " ".repeat(w.saturating_sub(30)), "");
+    println!("{}", line);
 
     for i in (1..=5).rev() {
-        print!("\r│  {} seconds...                                                              │", i);
+        let countdown = format!("  {} seconds...", i);
+        print!("\r│{}{}│", countdown, " ".repeat(w.saturating_sub(countdown.len() + 2)));
         io::stdout().flush().unwrap();
         thread::sleep(Duration::from_secs(1));
     }
 
-    println!("\n└───────────────────────────────────────────────────────────────────────┘");
+    println!("\n{}", border_end);
 
     let _ = Command::new("sudo").arg("reboot").output();
     std::process::exit(1);
