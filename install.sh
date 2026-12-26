@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Discadia Installer - Robust version with real progress tracking
+# Discadia Installer
 
 set -o pipefail
 
@@ -14,7 +14,6 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
-# Helper: run command with check
 run_cmd() {
     local desc="$1"
     shift
@@ -61,12 +60,13 @@ echo ""
 if ! $VERBOSE; then echo "Updating package list..."; fi
 run_cmd "Update package list" sudo apt-get update -qq
 
-# 2. Install dependencies
-if ! $VERBOSE; then echo "Installing dependencies..."; fi
-DEPS=(build-essential curl eject fceux pcsxr snes9x mgba-sdl genesis-plus-gx stella dosbox)
-run_cmd "Install dependencies" sudo apt-get install -y "${DEPS[@]}"
+# 2. Install build dependencies ONLY
+# (emulators are installed separately via Discadia Store)
+if ! $VERBOSE; then echo "Installing build dependencies..."; fi
+DEPS=(build-essential curl eject libudev-dev pkg-config)
+run_cmd "Install build dependencies" sudo apt-get install -y "${DEPS[@]}"
 
-# 3. Install Rust if needed (FIX 1: rimosso 'local' fuori da funzione)
+# 3. Install Rust if needed
 if ! command -v rustc &> /dev/null; then
     if ! $VERBOSE; then echo "Installing Rust..."; fi
     
@@ -117,7 +117,6 @@ else
         PROGRESS=$((COMPILED * 95 / ESTIMATED_CRATES))
         if [ $PROGRESS -gt 95 ]; then PROGRESS=95; fi
         
-        # FIX: Barra di progresso robusta con concatenazione stringhe
         FILLED=$((PROGRESS / 5))
         EMPTY=$((20 - FILLED))
         
@@ -174,7 +173,6 @@ ExecStart=
 ExecStart=-/sbin/agetty --autologin $USER --noclear %I \$TERM
 "
 
-# FIX 2: rimosso > /dev/null per non nascondere errori di run_cmd
 echo "$OVERRIDE_CONTENT" | run_cmd "Write getty override" sudo tee /etc/systemd/system/getty@tty1.service.d/override.conf
 
 # 7. Auto-start (avoid duplicates)
@@ -199,5 +197,6 @@ echo "╚═══════════════════════�
 echo ""
 echo "Discadia will start automatically on next boot."
 echo "To start manually: sudo discadia"
+echo "To install emulators, use the Discadia Store CD."
 echo ""
 echo "Reboot your Raspberry Pi to begin."
