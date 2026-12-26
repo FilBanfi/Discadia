@@ -170,6 +170,7 @@ fn execute_launch(command: &str) -> i32 {
     let output = Command::new("sh")
         .arg("-c")
         .env("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games")
+        .env("SDL_VIDEODRIVER", "drm")
         .arg(command)
         .status();
     
