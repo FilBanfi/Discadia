@@ -106,7 +106,8 @@ else
     COMPILED=0
     
     while kill -0 $BUILD_PID 2>/dev/null; do
-        CURRENT=$(grep -c "^   Compiling " "$BUILD_LOG" 2>/dev/null || echo 0)
+        CURRENT=$(grep -c "^   Compiling " "$BUILD_LOG" 2>/dev/null)
+        CURRENT=${CURRENT:-0}
         if [ "$CURRENT" != "$COMPILED" ]; then
             COMPILED=$CURRENT
         fi
