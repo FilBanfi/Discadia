@@ -167,8 +167,12 @@ fn read_launch_file() -> Result<String, String> {
 }
 
 fn execute_launch(command: &str) -> i32 {
-    let output = Command::new("sh").arg("-c").arg(command).status();
-
+    let output = Command::new("sh")
+        .arg("-c")
+        .env("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games")
+        .arg(command)
+        .status();
+    
     match output {
         Ok(status) => status.code().unwrap_or(1),
         Err(_) => 1,
