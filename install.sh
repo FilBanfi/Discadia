@@ -189,33 +189,17 @@ run_cmd "Enable getty tty1" sudo systemctl enable getty@tty1.service
 if ! $VERBOSE; then echo "Configuring hardware access..."; fi
 run_cmd "Add user to hardware groups" sudo usermod -aG video,input,audio,plugdev "$REAL_USER"
 
-# 8. Create controller config directory and default mapping
-# FIX: crea la struttura per il JSON controller (letto da launcher e store)
+# 8. Install default controller mapping (from repo)
 if ! $VERBOSE; then echo "Setting up controller configuration..."; fi
 run_cmd "Create config directory" sudo mkdir -p /etc/discadia
 run_cmd "Set config permissions" sudo chmod 755 /etc/discadia
 
-# Default controller mapping (Xbox standard). 
-# The "Controller Config" CD will overwrite this with your actual button IDs.
-CONTROLLER_JSON='{
-  "up":      { "axis": 1, "sign": -1 },
-  "down":    { "axis": 1, "sign":  1 },
-  "left":    { "axis": 0, "sign": -1 },
-  "right":   { "axis": 0, "sign":  1 },
-  "confirm": { "button": 0 },
-  "cancel":  { "button": 1 },
-  "select":  { "button": 8 },
-  "start":   { "button": 9 },
-  "l1": { "button": 4 },
-  "r1": { "button": 5 },
-  "l2": { "button": 6 },
-  "r2": { "button": 7 },
-  "l3": { "button": 10 },
-  "r3": { "button": 11 }
-}'
-
-echo "$CONTROLLER_JSON" | run_cmd "Write default controller mapping" sudo tee /etc/discadia/controller.json
-run_cmd "Set controller.json permissions" sudo chmod 644 /etc/discadia/controller.json
+if [ -f "controller.json" ]; then
+    run_cmd "Install default controller mapping" sudo cp controller.json /etc/discadia/controller.json
+    run_cmd "Set controller.json permissions" sudo chmod 644 /etc/discadia/controller.json
+else
+    echo -e "${RED}✗ Warning: controller.json not found in repo, skipping${NC}"
+fi
 
 # 9. Auto-start (avoid duplicates)
 if ! $VERBOSE; then echo "Setting up auto-start..."; fi
