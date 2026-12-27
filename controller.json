@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "description": "Default controller mapping. Overwritten by the Controller Config CD in DiscadiaPlus.",
+  "settings": {
+    "button_threshold": 1,
+    "axis_threshold": 8192,
+    "hat_threshold": 1,
+    "trigger_threshold": 128
+  },
+  "inputs": {
+    "dpad_up":      { "type": "axis", "id": 7, "sign": -1, "threshold": 1 },
+    "dpad_down":    { "type": "axis", "id": 7, "sign":  1, "threshold": 1 },
+    "dpad_left":    { "type": "axis", "id": 6, "sign": -1, "threshold": 1 },
+    "dpad_right":   { "type": "axis", "id": 6, "sign":  1, "threshold": 1 },
+
+    "left_stick_x":  { "type": "axis", "id": 0, "sign": 0 },
+    "left_stick_y":  { "type": "axis", "id": 1, "sign": 0 },
+    "right_stick_x": { "type": "axis", "id": 3, "sign": 0 },
+    "right_stick_y": { "type": "axis", "id": 4, "sign": 0 },
+
+    "south":  { "type": "button", "id": 0 },
+    "east":   { "type": "button", "id": 1 },
+    "west":   { "type": "button", "id": 2 },
+    "north":  { "type": "button", "id": 3 },
+
+    "l1": { "type": "button", "id": 4 },
+    "r1": { "type": "button", "id": 5 },
+    "l2": { "type": "button", "id": 6 },
+    "r2": { "type": "button", "id": 7 },
+
+    "l3": { "type": "button", "id": 10 },
+    "r3": { "type": "button", "id": 11 },
+
+    "select": { "type": "button", "id": 8 },
+    "start":  { "type": "button", "id": 9 },
+    "home":   null
+  }
+}
