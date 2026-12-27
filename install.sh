@@ -14,6 +14,9 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
+# FIX: se lanciato con sudo, $USER è root. Usiamo SUDO_USER se presente.
+REAL_USER="${SUDO_USER:-$USER}"
+
 run_cmd() {
     local desc="$1"
     shift
@@ -169,14 +172,52 @@ if ! $VERBOSE; then echo "Configuring auto-login..."; fi
 run_cmd "Set default target" sudo systemctl set-default multi-user.target
 run_cmd "Create getty override dir" sudo mkdir -p /etc/systemd/system/getty@tty1.service.d
 
+# FIX: usa REAL_USER invece di $USER (che sarebbe root se lanciato con sudo)
 OVERRIDE_CONTENT="[Service]
 ExecStart=
-ExecStart=-/sbin/agetty --autologin $USER --noclear %I \$TERM
+ExecStart=-/sbin/agetty --autologin $REAL_USER --noclear %I \$TERM
 "
 
 echo "$OVERRIDE_CONTENT" | run_cmd "Write getty override" sudo tee /etc/systemd/system/getty@tty1.service.d/override.conf
 
-# 7. Auto-start (avoid duplicates)
+# FIX: reload systemd + enable getty, altrimenti l'override viene ignorato al reboot
+run_cmd "Reload systemd" sudo systemctl daemon-reload
+run_cmd "Enable getty tty1" sudo systemctl enable getty@tty1.service
+
+# 7. Hardware groups (controller + video + audio)
+# FIX: senza questi gruppi, il controller non è leggibile e fceux crasha con 134
+if ! $VERBOSE; then echo "Configuring hardware access..."; fi
+run_cmd "Add user to hardware groups" sudo usermod -aG video,input,audio,plugdev "$REAL_USER"
+
+# 8. Create controller config directory and default mapping
+# FIX: crea la struttura per il JSON controller (letto da launcher e store)
+if ! $VERBOSE; then echo "Setting up controller configuration..."; fi
+run_cmd "Create config directory" sudo mkdir -p /etc/discadia
+run_cmd "Set config permissions" sudo chmod 755 /etc/discadia
+
+# Default controller mapping (Xbox standard). 
+# The "Controller Config" CD will overwrite this with your actual button IDs.
+CONTROLLER_JSON='{
+  "up":      { "axis": 1, "sign": -1 },
+  "down":    { "axis": 1, "sign":  1 },
+  "left":    { "axis": 0, "sign": -1 },
+  "right":   { "axis": 0, "sign":  1 },
+  "confirm": { "button": 0 },
+  "cancel":  { "button": 1 },
+  "select":  { "button": 8 },
+  "start":   { "button": 9 },
+  "l1": { "button": 4 },
+  "r1": { "button": 5 },
+  "l2": { "button": 6 },
+  "r2": { "button": 7 },
+  "l3": { "button": 10 },
+  "r3": { "button": 11 }
+}'
+
+echo "$CONTROLLER_JSON" | run_cmd "Write default controller mapping" sudo tee /etc/discadia/controller.json
+run_cmd "Set controller.json permissions" sudo chmod 644 /etc/discadia/controller.json
+
+# 9. Auto-start (avoid duplicates)
 if ! $VERBOSE; then echo "Setting up auto-start..."; fi
 
 if [ -f "$HOME/.bash_profile" ]; then
@@ -198,6 +239,25 @@ echo "╚═══════════════════════�
 echo ""
 echo "Discadia will start automatically on next boot."
 echo "To start manually: sudo discadia"
-echo "To install emulators, use the Discadia Store CD."
+echo ""
+echo "┌─ Extras & Documentation ─────────────────────────────────────┐"
+echo "│                                                              │"
+echo "│  DiscadiaPlus: https://github.com/FilBanfi/DiscadiaPlus      │"
+echo "│  Companion apps, tutorials, guides, and additional tools.    │"
+echo "│                                                              │"
+echo "└──────────────────────────────────────────────────────────────┘"
+echo ""
+echo "Available companion CDs (from DiscadiaPlus):"
+echo ""
+echo "  • Controller Config CD"
+echo "    Remap buttons for your specific gamepad."
+echo "    Writes to: /etc/discadia/controller.json"
+echo ""
+echo "  • Store CD"
+echo "    Install emulators and update the system."
+echo ""
+echo "─────────────────────────────────────────────────────────"
+echo "Discover more projects by FilBanfi on filbanfi.github.io!"
+echo "─────────────────────────────────────────────────────────"
 echo ""
 echo "Reboot your Raspberry Pi to begin."
