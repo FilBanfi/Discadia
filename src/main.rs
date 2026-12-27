@@ -25,6 +25,7 @@ use std::time::Duration;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MOUNT_POINT: &str = "/mnt/discadia";
 const LAUNCH_FILE: &str = "launch";
+const WEBSITE_URL: &str = "filbanfi.github.io";
 
 static RUNNING: AtomicBool = AtomicBool::new(true);
 
@@ -244,9 +245,9 @@ fn draw_frame(
     .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)));
     f.render_widget(top_right_widget, top_inner[1]);
 
-    // Content: centrato orizzontalmente e verticalmente (padding calcolato)
+    // Content: centrato orizzontalmente e verticalmente
     let content_height = content.height() as u16;
-    let available_height = chunks[1].height.saturating_sub(2); // -2 per i bordi
+    let available_height = chunks[1].height.saturating_sub(2);
     let vertical_padding = available_height.saturating_sub(content_height) / 2;
 
     let mut padded_content = Text::default();
@@ -260,13 +261,26 @@ fn draw_frame(
         .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)));
     f.render_widget(content_widget, chunks[1]);
 
-    // Bottom bar
-    let bottom_bar = Paragraph::new(Line::from(Span::styled(
+    // Bottom bar: controller a sinistra, sito a destra
+    let bottom_inner = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Min(0), Constraint::Length(24)])
+        .split(chunks[2]);
+
+    let bottom_left_widget = Paragraph::new(Line::from(Span::styled(
         format!(" {} ", bottom),
         Style::default().fg(Color::White),
     )))
     .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)));
-    f.render_widget(bottom_bar, chunks[2]);
+    f.render_widget(bottom_left_widget, bottom_inner[0]);
+
+    let bottom_right_widget = Paragraph::new(Line::from(Span::styled(
+        format!(" {} ", WEBSITE_URL),
+        Style::default().fg(Color::White),
+    )))
+    .alignment(Alignment::Right)
+    .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)));
+    f.render_widget(bottom_right_widget, bottom_inner[1]);
 }
 fn show_idle(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, gilrs: &mut Gilrs) -> bool {
     let now = Local::now();
