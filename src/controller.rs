@@ -18,7 +18,7 @@ pub struct InputRule {
 }
 
 fn default_threshold() -> i32 {
-    0  // FIX: default a 0, non 16000
+    0
 }
 
 #[derive(Deserialize)]
@@ -38,9 +38,18 @@ fn default_axis_threshold() -> i32 { 8192 }
 fn default_hat_threshold() -> i32 { 1 }
 fn default_trigger_threshold() -> i32 { 128 }
 
+fn default_settings() -> Settings {
+    Settings {
+        button_threshold: default_button_threshold(),
+        axis_threshold: default_axis_threshold(),
+        hat_threshold: default_hat_threshold(),
+        trigger_threshold: default_trigger_threshold(),
+    }
+}
+
 #[derive(Deserialize)]
 struct Config {
-    #[serde(default)]
+    #[serde(default = "default_settings")]
     settings: Settings,
     inputs: HashMap<String, Option<InputRule>>,
 }
@@ -63,18 +72,12 @@ impl Controller {
 
     fn load_rules() -> (HashMap<String, InputRule>, Settings) {
         let mut rules = HashMap::new();
-        let settings = Settings {
-            button_threshold: default_button_threshold(),
-            axis_threshold: default_axis_threshold(),
-            hat_threshold: default_hat_threshold(),
-            trigger_threshold: default_trigger_threshold(),
-        };
+        let settings = default_settings();
         
         if let Ok(content) = fs::read_to_string(CONFIG_PATH) {
             if let Ok(config) = serde_json::from_str::<Config>(&content) {
                 for (action, rule) in config.inputs {
                     if let Some(mut r) = rule {
-                        // FIX: usa i threshold da settings se non specificati
                         if r.threshold == 0 {
                             match r.rule_type.as_str() {
                                 "button" => r.threshold = config.settings.button_threshold,
@@ -100,7 +103,6 @@ impl Controller {
     }
 
     fn open_joystick() -> Option<fs::File> {
-        // FIX: prova tutti i device js*, non solo js0
         if let Ok(entries) = fs::read_dir("/dev/input") {
             let mut devices: Vec<_> = entries
                 .filter_map(|e| e.ok())
