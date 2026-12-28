@@ -6,7 +6,6 @@ use crossterm::{
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen, size},
 };
-use gilrs::Gilrs;
 use ratatui::{
     backend::CrosstermBackend,
     layout::{Alignment, Constraint, Direction, Layout},
@@ -21,6 +20,9 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
+
+mod controller;
+use controller::Controller;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MOUNT_POINT: &str = "/mnt/discadia";
@@ -45,7 +47,7 @@ fn main() {
 
     setup_ctrlc_handler();
 
-    let mut gilrs = Gilrs::new().expect("Failed to initialize gilrs");
+    let mut controller = Controller::new();
 
     enable_raw_mode().expect("Failed to enable raw mode");
     let mut stdout = io::stdout();
@@ -61,20 +63,20 @@ fn main() {
         match check_disc() {
             Ok(true) => {
                 if let Err(e) = mount_disc() {
-                    show_disk_error(&mut terminal, &mut gilrs, &format!("Mount failed: {}", e));
+                    show_disk_error(&mut terminal, &mut controller, &format!("Mount failed: {}", e));
                     continue;
                 }
 
                 let launch_content = match read_launch_file() {
                     Ok(content) => content,
                     Err(e) => {
-                        show_disk_error(&mut terminal, &mut gilrs, &e);
+                        show_disk_error(&mut terminal, &mut controller, &e);
                         unmount_disc();
                         continue;
                     }
                 };
 
-                show_loading(&mut terminal, &mut gilrs);
+                show_loading(&mut terminal, &mut controller);
 
                 disable_raw_mode().expect("Failed to disable raw mode");
                 execute!(io::stdout(), LeaveAlternateScreen).expect("Failed to leave screen");
@@ -87,7 +89,7 @@ fn main() {
                 if exit_code != 0 {
                     show_disk_error(
                         &mut terminal,
-                        &mut gilrs,
+                        &mut controller,
                         &format!("Emulator exited with code {}", exit_code),
                     );
                 }
@@ -96,13 +98,13 @@ fn main() {
                 eject_disc();
             }
             Ok(false) => {
-                if !show_idle(&mut terminal, &mut gilrs) {
+                if !show_idle(&mut terminal, &mut controller) {
                     break;
                 }
                 thread::sleep(Duration::from_secs(1));
             }
             Err(e) => {
-                show_disk_error(&mut terminal, &mut gilrs, &format!("Disc check failed: {}", e));
+                show_disk_error(&mut terminal, &mut controller, &format!("Disc check failed: {}", e));
                 thread::sleep(Duration::from_secs(2));
             }
         }
@@ -224,7 +226,6 @@ fn draw_frame(
         ])
         .split(f.area());
 
-    // Top bar: nome a sinistra, data a destra
     let top_inner = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Min(0), Constraint::Length(24)])
@@ -245,7 +246,6 @@ fn draw_frame(
     .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)));
     f.render_widget(top_right_widget, top_inner[1]);
 
-    // Content: centrato orizzontalmente e verticalmente
     let content_height = content.height() as u16;
     let available_height = chunks[1].height.saturating_sub(2);
     let vertical_padding = available_height.saturating_sub(content_height) / 2;
@@ -261,7 +261,6 @@ fn draw_frame(
         .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)));
     f.render_widget(content_widget, chunks[1]);
 
-    // Bottom bar: controller a sinistra, sito a destra
     let bottom_inner = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Min(0), Constraint::Length(24)])
@@ -282,7 +281,8 @@ fn draw_frame(
     .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)));
     f.render_widget(bottom_right_widget, bottom_inner[1]);
 }
-fn show_idle(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, gilrs: &mut Gilrs) -> bool {
+
+fn show_idle(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, controller: &mut Controller) -> bool {
     let now = Local::now();
     let time_str = now.format("%d/%m/%Y %H:%M:%S").to_string();
     let controllers = count_controllers();
@@ -298,7 +298,7 @@ fn show_idle(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, gilrs: &mut 
         })
         .expect("Failed to draw terminal");
 
-    while let Some(_) = gilrs.next_event() {}
+    while controller.poll().is_some() {}
 
     if event::poll(Duration::from_millis(50)).unwrap_or(false) {
         if let Ok(Event::Key(key)) = event::read() {
@@ -311,7 +311,7 @@ fn show_idle(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, gilrs: &mut 
     true
 }
 
-fn show_loading(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, gilrs: &mut Gilrs) {
+fn show_loading(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, controller: &mut Controller) {
     let now = Local::now();
     let time_str = now.format("%d/%m/%Y %H:%M:%S").to_string();
     let controllers = count_controllers();
@@ -328,11 +328,11 @@ fn show_loading(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, gilrs: &m
         })
         .expect("Failed to draw terminal");
 
-    while let Some(_) = gilrs.next_event() {}
+    while controller.poll().is_some() {}
     thread::sleep(Duration::from_millis(500));
 }
 
-fn show_disk_error(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, gilrs: &mut Gilrs, message: &str) {
+fn show_disk_error(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, controller: &mut Controller, message: &str) {
     let now = Local::now();
     let time_str = now.format("%d/%m/%Y %H:%M:%S").to_string();
     let controllers = count_controllers();
@@ -362,7 +362,7 @@ fn show_disk_error(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, gilrs:
             }
         }
 
-        while let Some(_) = gilrs.next_event() {
+        if controller.poll().is_some() {
             return;
         }
     }
