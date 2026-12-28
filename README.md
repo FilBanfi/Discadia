@@ -43,29 +43,56 @@ Your console, your discs, your rules.
 
 ## How to Install
 
+## How to Install
+
 ### Raspberry Pi (Debian ARM)
 
-For Raspberry Pi 3B or newer running Raspberry Pi OS Lite (or any Debian-based ARM distro):
+Only `git` is required. The installer handles everything else.
 
 ```bash
+sudo apt install git
 git clone https://github.com/FilBanfi/Discadia
 cd Discadia
 chmod +x install.sh
 ./install.sh
 ```
 
-The installer compiles the launcher,︃ installs it to `/usr/local/bin`, and configures auto-login so Discadia starts on boot.︎ An internet connection is optional;⁠ you can install from USB if needed.⁠
+### Other Linux Distributions
 
-### Other Platforms
+Install the dependencies for your distro,⁯ then build manually:
 
-For any other Linux system (ARM or x86_64), build from source:
+| Distro | Command |
+|--------|---------|
+| Debian/Ubuntu | `sudo apt install git python3 build-essential curl eject` |
+| Fedora | `sudo dnf install git python3 gcc gcc-c++ curl eject` |
+| Arch/Manjaro | `sudo pacman -S git python3 base-devel curl eject` |
+| openSUSE | `sudo zypper install git python3 gcc curl eject` |
+| NixOS | `nix-env -iA nixpkgs.git nixpkgs.python3 nixpkgs.gcc nixpkgs.curl` |
+| Gentoo | `emerge dev-vcs/git dev-lang/python sys-devel/gcc net-misc/curl` |
+
+Then build:
 
 ```bash
 git clone https://github.com/FilBanfi/Discadia
 cd Discadia
 cargo build --release
-sudo ./target/release/discadia
+sudo cp target/release/discadia /usr/local/bin/discadia
+sudo mkdir -p /etc/discadia
+sudo cp controller.json /etc/discadia/controller.json
 ```
+
+> **Note:** On non-Pi systems,﻿ you may need to manually add your user to hardware groups:
+> ```bash
+> sudo usermod -aG input,video,audio $USER
+> ```
+
+## My Take on AI
+
+This project was developed entirely with the help of AI (Qwen3.7-Plus), under my direct supervision. I reviewed, tested, corrected, and shaped every line of code. The AI wrote the first drafts; I made the decisions.
+
+I'm not anti-AI, and I'm not a purist. AI is a tool, like a compiler, a search engine, or a good book. It doesn't replace thinking, it accelerates it. Every piece of code in this repository is open, readable, and verifiable. If you don't trust it, read it. If you find a bug, fix it. That's the point of open source.
+
+The goal of Discadia isn't to prove I can code alone. It's to build something useful, lightweight, and honest. AI helped me get there faster. That's it.
 
 ## License
 
