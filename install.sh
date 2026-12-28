@@ -66,7 +66,7 @@ run_cmd "Update package list" sudo apt-get update -qq
 # 2. Install build dependencies ONLY
 # (emulators are installed separately via Discadia Store)
 if ! $VERBOSE; then echo "Installing build dependencies..."; fi
-DEPS=(build-essential curl eject libudev-dev pkg-config)
+DEPS=(build-essential curl eject git python3)
 run_cmd "Install build dependencies" sudo apt-get install -y "${DEPS[@]}"
 
 # 3. Install Rust if needed
