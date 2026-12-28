@@ -6,7 +6,7 @@ use std::os::unix::io::AsRawFd;
 
 const CONFIG_PATH: &str = "/etc/discadia/controller.json";
 
-#[derive(Deserialize, Clone)]
+#[derive(Deserialize)]
 pub struct InputRule {
     #[serde(rename = "type")]
     pub rule_type: String,
@@ -56,23 +56,21 @@ struct Config {
 
 pub struct Controller {
     rules: HashMap<String, InputRule>,
-    settings: Settings,
     file: Option<fs::File>,
 }
 
 impl Controller {
     pub fn new() -> Self {
-        let (rules, settings) = Self::load_rules();
+        let rules = Self::load_rules();
         let file = Self::open_joystick();
         if let Some(ref f) = file {
             Self::set_nonblock(f);
         }
-        Self { rules, settings, file }
+        Self { rules, file }
     }
 
-    fn load_rules() -> (HashMap<String, InputRule>, Settings) {
+    fn load_rules() -> HashMap<String, InputRule> {
         let mut rules = HashMap::new();
-        let settings = default_settings();
         
         if let Ok(content) = fs::read_to_string(CONFIG_PATH) {
             if let Ok(config) = serde_json::from_str::<Config>(&content) {
@@ -96,10 +94,9 @@ impl Controller {
                         rules.insert(action, r);
                     }
                 }
-                return (rules, config.settings);
             }
         }
-        (rules, settings)
+        rules
     }
 
     fn open_joystick() -> Option<fs::File> {
